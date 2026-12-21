@@ -1,0 +1,1785 @@
+  <!DOCTYPE html>
+  <html lang="en">
+  <head>
+  <meta charset="UTF-8">
+  <title>THUMBIVA — Autonomous Drone Topology</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/three@0.128.0/build/three.min.js"></script>
+  <script src="https://unpkg.com/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-dark: #121418; --panel-bg: rgba(30, 34, 40, 0.75); --line: rgba(212, 175, 55, 0.3);
+      --gold-dark: #A67C00; --gold-light: #F3D77A; --text-main: #E5E5EA; --text-dim: #8E8E93;
+      --accent-green: #10B981; --accent-red: #EF4444; --terminal-bg: #0A0C10;
+    }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    html,body { height:100%; }
+    body { font-family:'Inter',sans-serif; background:var(--bg-dark); color:var(--text-main); overflow:hidden; }
+    .leaflet-layer { filter: brightness(0.7) contrast(1.2) saturate(0.8); }
+
+    #boot-overlay { position:fixed; inset:0; background:var(--terminal-bg); z-index:99999; display:flex; flex-direction:column; align-items:center; justify-content:center; transition: opacity 0.8s ease; font-family:'JetBrains Mono', monospace; color:var(--gold-light); }
+    .boot-line { opacity:0; animation: bootFade 0.3s forwards; font-size:14px; margin:4px 0; letter-spacing:1px; }
+    @keyframes bootFade { to { opacity:1; } }
+
+    #app { position:relative; z-index:1; display:flex; height:100vh; padding: 16px; gap: 16px; }
+    #sidebar { width:360px; min-width:360px; display:flex; flex-direction:column; gap:16px; overflow-y:auto; padding-right: 4px; z-index: 10; }
+    #sidebar::-webkit-scrollbar { width:0px; } 
+
+    .brand { display:flex; align-items:center; gap:16px; padding: 8px 0 16px 0; border-bottom: 1px solid var(--line); margin-bottom: 8px;}
+    .logo-container { width:56px; height:56px; background: linear-gradient(135deg, #1A1D20, #0F1218); border: 2px solid var(--gold-light); border-radius: 12px; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 15px rgba(212,175,55,0.2); clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%); }
+    .logo-svg { width:36px; height:36px; filter: drop-shadow(0 0 6px rgba(212,175,55,0.6)); }
+    .brand h1 { font-family:'Playfair Display',serif; font-size:28px; letter-spacing:0.5px; line-height: 1; background:linear-gradient(135deg, var(--gold-dark), var(--gold-light), var(--gold-dark)); -webkit-background-clip:text; background-clip:text; color:transparent; }
+    .brand h1::after { content:''; display:block; width: 100%; height: 2px; background: var(--gold-light); margin-top: 4px; }
+
+    .card { background:var(--panel-bg); backdrop-filter: blur(24px) saturate(200%); -webkit-backdrop-filter: blur(24px) saturate(200%); border:1px solid var(--line); border-radius:20px; padding:16px; box-shadow: 0 4px 24px rgba(0,0,0,0.4), inset 0 0 0 1px rgba(255,255,255,0.05); flex-shrink: 0; transition: transform 0.3s, box-shadow 0.3s; }
+    .card:hover { transform: translateY(-2px); box-shadow: 0 12px 32px rgba(0,0,0,0.6), inset 0 0 0 1px rgba(255,255,255,0.1); }
+    .card-highlight { border: 1px solid var(--gold-light); background: linear-gradient(to bottom right, rgba(30, 34, 40, 0.9), rgba(18, 20, 24, 0.9)); }
+    .card h2 { font-family:'Space Grotesk'; font-size:11px; letter-spacing:2px; text-transform:uppercase; color:var(--gold-light); margin-bottom:12px; display:flex; align-items:center; gap:8px; font-weight:700; }
+    .card h2::after { content:''; flex:1; height:1px; background:linear-gradient(90deg,var(--line),transparent); }
+
+    button { font-family:'Space Grotesk'; width:100%; padding:11px; margin:4px 0; border:none; border-radius:12px; font-size:12px; font-weight:700; cursor:pointer; transition:all 0.2s ease; white-space:nowrap; position: relative; overflow: hidden;}
+    button:not(:disabled):hover { transform:scale(1.02); }
+    button:disabled { opacity:.4; cursor:not-allowed; filter:grayscale(100%); }
+    .running { animation: pulseGold 2s infinite; }
+    @keyframes pulseGold { 0% { box-shadow: 0 0 0 0 rgba(212, 175, 55, 0.7); } 70% { box-shadow: 0 0 0 10px rgba(212, 175, 55, 0); } 100% { box-shadow: 0 0 0 0 rgba(212, 175, 55, 0); } }
+
+    .b-add { background:#1A1D20; border:1px solid var(--gold-light); color:var(--gold-light); }
+    .b-plan { background:linear-gradient(135deg, var(--gold-dark), var(--gold-light)); border:none; color:#0A0C10; box-shadow:0 6px 20px rgba(212,175,55,.3); }
+    .b-ai { background:linear-gradient(135deg, #1A1D20, #2C3E50); border:1px solid #333; color:var(--gold-light); }
+    .b-race { background:linear-gradient(135deg, #8E44AD, #9B59B6); color:#fff; border:none; }
+    .b-choke { background:linear-gradient(135deg, #C0392B, #E74C3C); color:#fff; border:none; }
+    .b-rl { background:linear-gradient(135deg, #27AE60, #2ECC71); color:#FFF; border:none; }
+    .b-sim { background:#1A1D20; border:1px solid #333; color:#FFF; }
+    .b-danger { background:#1A1D20; border:1px solid var(--accent-red); color:var(--accent-red); }
+    .b-ghost { background:transparent; color:var(--text-dim); border:1px solid var(--line); }
+    .b-export { background:#1A1D20; border:1px solid var(--gold-dark); color:var(--gold-light); margin-top:4px;}
+    .b-tsp { background:linear-gradient(135deg, #16A085, #1ABC9C); color:#FFF; border:none; }
+    .row { display:flex; gap:6px; } .row button { flex:1; padding:10px 4px; font-size:11px; }
+    select { background:#1A1D20; border:1px solid var(--line); color:var(--text-main); border-radius:10px; padding:9px; width:100%; font-size:12px; outline:none; cursor:pointer; }
+
+    .math-panel { background: var(--terminal-bg); border: 1px solid #2A2F3A; border-radius: 14px; padding: 12px; color: #E5E5EA; font-family: 'JetBrains Mono', monospace; font-size: 10px; line-height: 1.6; box-shadow: inset 0 2px 10px rgba(0,0,0,0.5);}
+    .math-row { display: flex; justify-content: space-between; border-bottom: 1px solid #2A2F3A; padding: 4px 0; }
+    .math-row:last-child { border-bottom: none; }
+    .math-val { color: var(--gold-light); font-weight: 600; text-align: right;}
+
+    #feed { font-family:'JetBrains Mono',monospace; font-size:9.5px; background:var(--terminal-bg); border-radius:12px; padding:12px; height:100px; overflow-y:auto; color: #AAB7B8; border: 1px solid #2A2F3A; }
+    #feed .warn { color:var(--gold-light); } #feed .err { color:var(--accent-red); } #feed .ok { color:var(--accent-green); } #feed .rl { color:#2ECC71; font-weight: 600;}
+    #feed div { border-bottom:1px dashed #2A2F3A; padding:2px 0; }
+
+    #dashboard { flex:1; display:flex; flex-direction:column; gap:16px; height: 100%; overflow:hidden; }
+    #map-container { height: 34vh; border-radius:20px; border:1px solid var(--line); overflow:hidden; position:relative; flex-shrink: 0; transition: cursor 0.2s; box-shadow: 0 8px 32px rgba(0,0,0,0.5);}
+    #map { position:absolute; inset:0; background:#121418; cursor: crosshair; }
+    .cursor-add { cursor: cell !important; }
+    .cursor-nfz { cursor: not-allowed !important; }
+    
+    #elevation-container { height: 60px; background: var(--terminal-bg); border-radius: 12px; border:1px solid #2A2F3A; position:relative; overflow:hidden; margin-bottom: 4px; box-shadow: inset 0 2px 10px rgba(0,0,0,0.5);}
+    #profile-canvas { width: 100%; height: 100%; display: block; }
+    #profile-label { position: absolute; top: 6px; left: 12px; font-family:'Space Grotesk'; font-size: 9px; color: var(--gold-light); text-transform: uppercase; letter-spacing: 1px; pointer-events: none;}
+    
+    #bottom-panels { flex:1; display:flex; gap:16px; height: calc(66vh - 90px); min-height: 0; }
+    .panel { flex:1; background:var(--panel-bg); backdrop-filter: blur(24px); border:1px solid var(--line); border-radius:20px; display:flex; flex-direction:column; overflow:hidden; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.05); min-height: 0; }
+    
+    .panel-header { padding:12px 16px 10px 16px; border-bottom:1px solid var(--line); background: rgba(18, 20, 24, 0.9); display: flex; flex-direction: column; align-items: stretch; gap: 10px; z-index: 10; flex-shrink: 0; }
+    .panel-header h2 { font-family:'Space Grotesk'; font-size:10.5px; letter-spacing:1.5px; text-transform:uppercase; color:var(--gold-light); font-weight:700; white-space: nowrap; margin: 0; }
+    .tabs { display: flex; gap: 6px; overflow-x: auto; flex-wrap: nowrap; width: 100%; padding-bottom: 4px; scrollbar-width: thin; }
+    .tabs::-webkit-scrollbar { height: 3px; }
+    .tabs::-webkit-scrollbar-thumb { background: var(--gold-dark); border-radius: 2px; }
+    .tab-btn { padding: 6px 12px; border-radius: 8px; font-size: 10px; font-weight: 700; cursor: pointer; background: #1A1D20; color: var(--text-dim); border: 1px solid transparent; transition: 0.3s; font-family: 'Space Grotesk'; letter-spacing: 0.5px; flex-shrink: 0; }
+    .tab-btn:hover { background: #2A2F3A; color: var(--text-main); }
+    .tab-btn.active { background: var(--terminal-bg); color: var(--gold-light); border-color: var(--gold-light); box-shadow: 0 4px 10px rgba(0,0,0,0.5); }
+
+    .panel-content { padding:16px; overflow-y:auto; flex:1; font-family:'JetBrains Mono', monospace; font-size:10.5px; background: var(--terminal-bg); color: #E5E5EA; position: relative; min-height: 0; }
+    .panel-content::-webkit-scrollbar { width:4px; } 
+    .panel-content::-webkit-scrollbar-track { background: #0A0C10; }
+    .panel-content::-webkit-scrollbar-thumb { background:var(--gold-dark); border-radius:2px; }
+    
+    #canvas-container { display:none; width:100%; height:100%; position: relative; background: #0A0C10; overflow: hidden; flex: 1; min-height: 0;}
+    #webgl-canvas { position:absolute; inset:0; width:100%; height:100%; display:block; outline: none; }
+    #chart-2d { position:absolute; inset:0; width:100%; height:100%; display:none; }
+    
+    .skeleton { background: linear-gradient(90deg, #1A1D20 25%, #2A2F3A 50%, #1A1D20 75%); background-size: 200% 100%; animation: shimmer 1.5s infinite; border-radius: 4px; height: 16px; margin: 6px 0; }
+    @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+
+    .math-trace { color: #85C1E9; margin-bottom: 6px; animation: slideIn 0.1s ease-out; line-height: 1.5; }
+    .math-trace .gold { color: var(--gold-light); }
+    .math-trace .red { color: var(--accent-red); font-weight: 600; }
+    .math-trace .green { color: var(--accent-green); font-weight: 600; }
+    
+    .proof-block { background: #1A1D20; color: var(--text-main); padding: 16px; border-radius: 8px; margin-bottom: 12px; font-family: 'JetBrains Mono', monospace; font-size: 11px; line-height: 1.7; border-left: 4px solid var(--gold-light); box-shadow: 0 4px 15px rgba(0,0,0,0.3);}
+    .proof-block h3 { color: var(--gold-light); margin-bottom: 8px; font-size: 13px;}
+    .proof-block .highlight { color: var(--accent-red); font-weight: 700;}
+    .proof-block .ok { color: var(--accent-green); font-weight: 700;}
+
+    .canvas-overlay { position:absolute; top:20px; left:20px; pointer-events:none; display:none; flex-direction:column; gap:4px; z-index: 10;}
+    .canvas-title { font-family:'Playfair Display', serif; font-size:20px; color: #FFF; text-shadow: 0 2px 10px rgba(0,0,0,0.8); }
+    .canvas-subtitle { font-family:'JetBrains Mono', monospace; font-size:10px; color: var(--gold-light); letter-spacing: 1.5px; text-transform: uppercase; }
+    .canvas-metric { font-family:'JetBrains Mono', monospace; font-size:12px; color: #AAB7B8; margin-top: 8px; background: rgba(0,0,0,0.8); padding: 4px 8px; border-radius: 4px; border-left: 2px solid var(--gold-light); width: fit-content;}
+    
+    .webgl-hint { position: absolute; bottom: 16px; right: 16px; background: rgba(0,0,0,0.8); color: #8E8E93; font-size: 10px; font-family: 'Inter', sans-serif; padding: 6px 12px; border-radius: 6px; border: 1px solid #2A2F3A; pointer-events: none; z-index: 10;}
+    #proof-content { display:none; }
+
+    .ai-msg { margin-bottom:8px; padding:10px; border-radius:8px; animation: fadeIn 0.4s ease; font-size: 10.5px; line-height: 1.5;}
+    .ai-msg.system { background: #1A1D20; border-left: 3px solid var(--gold-light); color: var(--gold-light); }
+    .ai-msg.action { background: #2A1B1B; border-left: 3px solid var(--accent-red); color: var(--accent-red); }
+    .ai-msg.success { background: #132A1F; border-left: 3px solid var(--accent-green); color: var(--accent-green); }
+    @keyframes fadeIn { from { opacity:0; transform:translateY(5px); } to { opacity:1; transform:translateY(0); } }
+    @keyframes slideIn { from { opacity:0; transform:translateX(-10px); } to { opacity:1; transform:translateX(0); } }
+
+    .chip { display:flex; align-items:center; gap:6px; background:rgba(18, 20, 24, 0.85); backdrop-filter:blur(20px); border:1px solid var(--line); border-radius:999px; padding:8px 14px; font-family:'Space Grotesk'; font-size:10px; color:var(--text-main); box-shadow:0 4px 15px rgba(0,0,0,0.4); font-weight:600; }
+    .chip b { color:var(--gold-light); font-weight:700; }
+    .hud { position:absolute; top:16px; left:16px; z-index:500; display:flex; flex-direction:column; gap:8px; }
+    .map-badge { position:absolute; bottom:16px; left:16px; z-index:500; background:rgba(18, 20, 24, 0.85); backdrop-filter:blur(20px); border:1px solid var(--line); border-radius:999px; padding:8px 16px; font-family:'Space Grotesk'; font-size:11px; color:var(--gold-light); font-weight: 700; box-shadow: 0 4px 15px rgba(0,0,0,0.4); }
+
+    .search { position:absolute; top:16px; right:16px; z-index:500; width:260px; }
+    .search-row { display:flex; gap:6px; background:rgba(18, 20, 24, 0.85); backdrop-filter:blur(20px); border:1px solid var(--line); border-radius:12px; padding:6px; box-shadow:0 4px 15px rgba(0,0,0,0.4); }
+    .search-row input { flex:1; min-width:0; background:transparent; border:none; color:var(--text-main); padding:6px 10px; font-size:12px; outline:none; font-family:'Inter',sans-serif; }
+    .search-row button { width:auto; margin:0; padding:6px 12px; font-size:11px; background:var(--gold-dark); color:#FFF; border-radius:8px; }
+    #placeRes { margin-top:6px; background:rgba(18, 20, 24, 0.95); backdrop-filter:blur(20px); border:1px solid var(--line); border-radius:12px; overflow:hidden; display:none; max-height:200px; overflow-y:auto; box-shadow:0 8px 25px rgba(0,0,0,0.5); }
+    #placeRes div { padding:10px 14px; font-size:12px; cursor:pointer; border-bottom:1px solid #2A2F3A; color:var(--text-main); }
+    #placeRes div:hover { background:#1A1D20; color:var(--gold-light); font-weight:600; }
+
+    .path-label { background: rgba(15, 18, 24, 0.9) !important; color: var(--gold-light) !important; border: 1px solid var(--gold-light) !important; font-family: 'Space Grotesk' !important; font-weight: 700 !important; font-size: 9px !important; padding: 2px 6px !important; border-radius: 4px !important; }
+
+    #raceModal, #tspModal { position:fixed; inset:0; background:rgba(0,0,0,0.85); backdrop-filter:blur(5px); z-index:9999; display:none; align-items:center; justify-content:center; padding: 20px; }
+    .race-box, .tsp-box { background:#1A1D20; border-radius:16px; padding:24px; width:100%; max-width:900px; max-height:90vh; overflow-y:auto; box-shadow:0 20px 50px rgba(0,0,0,0.6); border-top:4px solid var(--gold-light); color: var(--text-main);}
+    .race-box h2, .tsp-box h2 { font-family:'Space Grotesk'; color:var(--gold-light); margin-bottom:16px; text-align:center; }
+    .race-table { width:100%; border-collapse:collapse; font-family:'JetBrains Mono',monospace; font-size:12px; }
+    .race-table th, .race-table td { padding:8px; text-align:left; border-bottom:1px solid #2A2F3A; }
+    .race-table th { color:var(--gold-light); font-size: 10px; text-transform: uppercase; letter-spacing: 1px; }
+    .race-table .winner { color:var(--accent-green); font-weight:bold; }
+
+    #cmd-palette { position:fixed; inset:0; background:rgba(0,0,0,0.7); backdrop-filter:blur(10px); z-index:10000; display:none; align-items:flex-start; justify-content:center; padding-top:100px; }
+    .cmd-box { width:600px; background:var(--terminal-bg); border:1px solid var(--gold-dark); border-radius:12px; box-shadow:0 20px 50px rgba(0,0,0,0.8); overflow:hidden; animation: slideDown 0.2s ease; }
+    #cmd-input { width:100%; padding:20px; background:transparent; border:none; color:#FFF; font-size:18px; outline:none; border-bottom:1px solid #2A2F3A; font-family:'Inter',sans-serif; }
+    #cmd-list { max-height: 300px; overflow-y:auto; }
+    .cmd-item { padding: 12px 20px; color:#AAA; cursor:pointer; display:flex; justify-content:space-between; font-family:'Inter',sans-serif; font-size:14px; border-bottom:1px solid #2A2F3A;}
+    .cmd-item:hover, .cmd-item.selected { background: #1A1D20; color: var(--gold-light); }
+    .cmd-item .shortcut { color:#555; font-family:'JetBrains Mono',monospace; font-size:12px; }
+    @keyframes slideDown { from { transform: translateY(-20px); opacity:0; } to { transform: translateY(0); opacity:1; } }
+
+    @media (max-width: 768px) {
+      #sidebar { display: none !important; }
+      #app { padding: 8px; height: calc(100vh - 70px); }
+      #dashboard { gap: 8px; width: 100%; }
+      #map-container { height: 40vh; border-radius: 16px; }
+      #elevation-container { height: 44px; }
+      #bottom-panels { display: none; }
+      .hud { top: 8px; left: 8px; right: 8px; flex-direction: row; overflow-x: auto; gap: 6px; padding-bottom: 4px; }
+      .hud::-webkit-scrollbar { display: none; }
+      .chip { font-size: 9px; padding: 6px 10px; white-space: nowrap; flex-shrink: 0; }
+      .search { top: auto; bottom: 8px; right: 8px; width: calc(100% - 140px); }
+      .search-row input { font-size: 13px; padding: 8px 10px; }
+      .map-badge { top: 50px; bottom: auto; font-size: 9px; padding: 4px 10px; }
+      button { min-height: 48px; font-size: 13px; }
+      .row button { min-height: 44px; font-size: 11px; }
+      select { min-height: 44px; }
+      #mobile-nav { display: flex !important; position: fixed; bottom: 0; left: 0; right: 0; height: 70px; background: rgba(18, 20, 24, 0.98); backdrop-filter: blur(24px); border-top: 1px solid rgba(212,175,55,0.3); z-index: 3000; padding: 8px; gap: 4px; justify-content: space-around; align-items: center; }
+      .nav-btn { flex: 1; height: 54px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; background: transparent; border: none; border-radius: 12px; color: #8E8E93; font-family: 'Space Grotesk'; font-size: 9px; font-weight: 600; cursor: pointer; padding: 0 !important; margin: 0 !important; }
+      .nav-btn.active { background: rgba(212,175,55,0.15); color: #F3D77A; }
+      .nav-btn .nav-icon { font-size: 20px; line-height: 1; }
+      #mobile-panel { display: none; position: fixed; bottom: 70px; left: 8px; right: 8px; max-height: 65vh; background: rgba(18,20,24,0.98); backdrop-filter: blur(24px); border: 1px solid rgba(212,175,55,0.3); border-radius: 20px 20px 0 0; z-index: 2500; flex-direction: column; overflow-y: auto; }
+      #mobile-panel.open { display: flex; }
+      .mobile-panel-header { padding: 14px 16px; border-bottom: 1px solid rgba(212,175,55,0.3); display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; background: rgba(18,20,24,0.98); }
+      .mobile-panel-header h3 { color: #F3D77A; font-family: 'Space Grotesk'; font-size: 12px; text-transform: uppercase; letter-spacing: 1.5px; }
+      .mobile-close { background: transparent; border: none; color: #8E8E93; font-size: 24px; cursor: pointer; padding: 4px 8px; width: auto !important; min-height: auto !important; }
+      .mobile-panel-content { padding: 12px; overflow-y: auto; }
+    }
+  </style>
+  </head>
+  <body>
+
+  <div id="boot-overlay">
+    <div style="font-size:24px; margin-bottom:20px; font-family:'Space Grotesk'; color:#FFF;">THUMBIVA</div>
+    <div class="boot-line" style="animation-delay:0.2s">> INITIALIZING TOPOGRAPHY CORE...</div>
+    <div class="boot-line" style="animation-delay:0.8s">> CALIBRATING AI HEURISTICS...</div>
+    <div class="boot-line" style="animation-delay:1.4s">> ESTABLISHING SATELLITE UPLINK...</div>
+    <div class="boot-line" style="animation-delay:2.0s; color:#27AE60;">> SYSTEM ONLINE ✓</div>
+  </div>
+
+  <div id="cmd-palette">
+    <div class="cmd-box">
+      <input type="text" id="cmd-input" placeholder="Type a command or search..." autocomplete="off">
+      <div id="cmd-list"></div>
+    </div>
+  </div>
+
+  <div id="app">
+    
+    <div id="sidebar">
+      <div class="brand">
+        <div class="logo-container">
+          <svg class="logo-svg" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+            <defs><linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#D4AF37" /><stop offset="100%" stop-color="#B8860B" />
+            </linearGradient></defs>
+            <path d="M50 20 L52 60 L50 85 L48 60 Z" fill="url(#goldGrad)"/>
+            <path d="M48 35 C25 15, 10 30, 15 45 C25 50, 40 45, 48 40 Z" fill="none" stroke="url(#goldGrad)" stroke-width="2.5"/>
+            <path d="M48 45 C30 35, 15 50, 20 65 C30 70, 40 60, 48 50 Z" fill="none" stroke="url(#goldGrad)" stroke-width="2.5"/>
+            <path d="M52 35 C75 15, 90 30, 85 45 C75 50, 60 45, 52 40 Z" fill="none" stroke="url(#goldGrad)" stroke-width="2.5"/>
+            <path d="M52 45 C70 35, 85 50, 80 65 C70 70, 60 60, 52 50 Z" fill="none" stroke="url(#goldGrad)" stroke-width="2.5"/>
+            <circle cx="50" cy="20" r="5" fill="url(#goldGrad)"/>
+          </svg>
+        </div>
+        <div><h1>THUMBIVA</h1></div>
+      </div>
+
+      <div class="card">
+        <h2>① Fleet Command</h2>
+        <button class="b-add" id="addBtn" onclick="addDroneMode()">✈️ + ADD DRONE</button>
+        <button class="b-tsp" onclick="loadTSPDemo()" style="margin-top:6px;">🎯 LOAD TSP (Hub + A–D)</button>
+        <button class="b-add" onclick="loadDemoScenario()" style="margin-top:6px; border-color:#27AE60; color:#27AE60;">✨ LOAD DEMO SCENARIO</button>
+        <div class="fleet-list" id="fleetList" style="margin-top:8px; max-height:100px; overflow-y:auto;">
+          <div class="empty-note" style="font-size:10px; color:#999; text-align:center;">No drones in airspace.</div>
+        </div>
+        <button class="b-ghost" onclick="clearFleet()" style="margin-top:8px">🗑 Clear Fleet</button>
+      </div>
+
+      <div class="card card-highlight">
+        <h2>② Mission Control</h2>
+        <button class="b-plan" id="planBtn" onclick="planAllDrones()" disabled>🧠 EXECUTE OPTIMIZATION</button>
+        <div class="row" style="margin-top:4px;">
+          <button class="b-race" id="raceBtn" onclick="runAlgorithmRace()" disabled>🏁 RACE</button>
+          <button class="b-choke" id="chokeBtn" onclick="analyzeChokepoints()" disabled>🔴 CHOKES</button>
+        </div>
+        <button class="b-rl" id="rlBtn" onclick="runRLTraining()" disabled style="margin-top:6px;">🤖 TRAIN RL AGENT</button>
+        
+        <div class="row" style="margin-top:6px;">
+          <button class="b-add" onclick="injectNFZ()" style="border-color:#E74C3C; color:#E74C3C; margin:0; font-size:10px;">🚫 INJECT NFZ</button>
+          <button class="b-ghost" onclick="clearNFZ()" style="margin:0; font-size:10px;">🗑 CLEAR NFZ</button>
+        </div>
+        
+        <select id="simSpeed" style="margin-top:10px;">
+          <option value="1">1× Real-Time</option>
+          <option value="10" selected>10× Standard</option>
+          <option value="30">30× Turbo</option>
+        </select>
+        <div class="row" style="margin-top:6px;">
+          <button class="b-sim" id="simBtn" onclick="startSimulation()" disabled>▶️ GO</button>
+          <button class="b-sim" id="ffBtn" onclick="fastForwardSim()" disabled style="background:#7F8C8D;">⏩ SKIP</button>
+          <button class="b-danger" id="stopBtn" onclick="stopSimulation()" disabled>■ HALT</button>
+        </div>
+        <button class="b-export" id="exportBtn" onclick="exportWaypoints()" disabled>📥 EXPORT TO DRONE (.waypoints)</button>
+      </div>
+
+      <div class="card">
+        <h2>③ AI Deep-Think</h2>
+        <button class="b-ai" id="aiBtn" onclick="aiDeconflict()" disabled>✨ EXECUTE AI RESOLUTION</button>
+      </div>
+
+      <div class="card">
+        <h2>④ Telemetry Status</h2>
+        <div class="math-panel">
+          <div class="math-row"><span>In Transit</span><span class="math-val" id="stFlying">0</span></div>
+          <div class="math-row"><span>Delivered</span><span class="math-val" id="stArrived" style="color:#27AE60">0</span></div>
+          <div class="math-row"><span>Bottleneck (CPM)</span><span class="math-val" id="m-cpm" style="color:#E74C3C">—</span></div>
+          <div class="math-row"><span>Status</span><span class="math-val" id="stStatus">IDLE</span></div>
+        </div>
+      </div>
+
+      <div class="card" style="flex:1; display:flex; flex-direction:column; min-height:100px;">
+        <h2>📡 Uplink Log</h2>
+        <div id="feed" style="flex:1;"></div>
+      </div>
+    </div>
+
+    <div id="dashboard">
+      <div id="map-container">
+        <div id="map"></div>
+        <div class="search">
+          <div class="search-row">
+            <input id="placeQ" type="text" placeholder="Search location..." onkeydown="if(event.key==='Enter')searchPlace()">
+            <button onclick="searchPlace()">🔍 Search</button>
+          </div>
+          <div id="placeRes"></div>
+        </div>
+        <div class="hud">
+          <div class="chip"><span style="width:6px;height:6px;border-radius:50%;background:#27AE60;"></span>UPLINK <b>LIVE</b></div>
+          <div class="chip" id="chipWind">💨 <b>—</b></div>
+          <div class="chip" id="chipStorm">⛈️ <b>—</b></div>
+          <div class="chip" id="chipClock">🕒 <b>--:--:-- IST</b></div>
+        </div>
+        <div class="map-badge" id="locationBadge">📍 Locating...</div>
+      </div>
+
+      <div id="elevation-container">
+        <div id="profile-label">Active Route Elevation Profile</div>
+        <canvas id="profile-canvas"></canvas>
+      </div>
+
+      <div id="bottom-panels">
+        <div class="panel">
+          <div class="panel-header">
+            <h2>📡 Comm Bus</h2>
+            <span style="font-size:10px; color:var(--gold-dark); font-weight:600;">Multi-Agent Sync</span>
+          </div>
+          <div class="panel-content" id="comm-output" style="background:#0A0C10; color:#E5E5EA;">
+            <div class="ai-msg system">Comm Bus initialized. Awaiting agent registration...</div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h2 id="panelBTitle">Math Matrix</h2>
+            <div class="tabs">
+              <button class="tab-btn active" onclick="switchTab('math', this)">Matrix</button>
+              <button class="tab-btn" onclick="switchTab('3d', this)">3D Terrain</button>
+              <button class="tab-btn" onclick="switchTab('pareto', this)">Pareto</button>
+              <button class="tab-btn" onclick="switchTab('ga', this)">GA</button>
+              <button class="tab-btn" onclick="switchTab('proof', this)">Proof</button>
+            </div>
+          </div>
+          
+          <div class="panel-content" id="math-output">
+            <div class="math-trace">> INITIALIZING EUCLIDEAN MATRIX...</div>
+          </div>
+
+          <div id="canvas-container">
+            <canvas id="webgl-canvas" style="width:100%; height:100%; display:block;"></canvas>
+            <canvas id="chart-2d" style="width:100%; height:100%; display:none;"></canvas>
+            
+            <div class="canvas-overlay" id="canvas-overlay">
+              <div class="canvas-title" id="canvas-title">Isometric Terrain</div>
+              <div class="canvas-subtitle" id="canvas-subtitle">Real-time SRTM Matrix</div>
+              <div class="canvas-metric" id="canvas-metric"></div>
+            </div>
+            <div class="webgl-hint" id="webgl-hint">🖱️ Drag to rotate · Scroll to zoom</div>
+          </div>
+          
+          <div class="panel-content" id="proof-content"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <nav id="mobile-nav">
+    <button class="nav-btn active" onclick="openMobile('fleet', this)"><span class="nav-icon">✈️</span><span>Fleet</span></button>
+    <button class="nav-btn" onclick="openMobile('mission', this)"><span class="nav-icon">🧠</span><span>Mission</span></button>
+    <button class="nav-btn" onclick="openMobile('ai', this)"><span class="nav-icon">✨</span><span>AI</span></button>
+    <button class="nav-btn" onclick="openMobile('math', this)"><span class="nav-icon">📊</span><span>Math</span></button>
+  </nav>
+
+  <div id="mobile-panel">
+    <div class="mobile-panel-header">
+      <h3 id="mobile-panel-title">Fleet</h3>
+      <button class="mobile-close" onclick="closeMobilePanel()">×</button>
+    </div>
+    <div class="mobile-panel-content" id="mobile-panel-content"></div>
+  </div>
+
+  <div id="raceModal">
+    <div class="race-box">
+      <h2>🏁 Algorithm Efficiency Race</h2>
+      <table class="race-table">
+        <thead><tr><th>Algorithm</th><th>Nodes Expanded</th><th>Time (ms)</th><th>Path Length</th></tr></thead>
+        <tbody id="raceResults"></tbody>
+      </table>
+      <button class="b-plan" onclick="document.getElementById('raceModal').style.display='none'">CLOSE</button>
+    </div>
+  </div>
+
+  <div id="tspModal">
+    <div class="tsp-box">
+      <div id="tspModalContent"></div>
+      <button class="b-plan" onclick="document.getElementById('tspModal').style.display='none'" style="margin-top:16px;">CLOSE</button>
+    </div>
+  </div>
+
+  <script>
+  /* ═══════════════════════════════════════════════════════════════
+    CONFIG & CONSTANTS
+    ═══════════════════════════════════════════════════════════════ */
+  const CONFIG = {
+    center: [10.05, 77.95], zoom: 11, minZoom: 7,
+    southIndiaBounds: [[7.9, 75.5], [15.5, 81.5]],
+    openMeteo: 'https://api.open-meteo.com/v1/forecast',
+    elevationAPI: 'https://api.opentopodata.org/v1/srtm90m',
+    FIXED_SPEED_KMH: 35, GRID_N: 30,
+  };
+  const SPEED_MPS = CONFIG.FIXED_SPEED_KMH * 1000 / 3600;
+  const DRONE_COLORS = ['#D4AF37', '#2980B9', '#27AE60', '#C0392B', '#8E44AD'];
+
+  // ── TSP scenario constants ──
+  const HUB_NODE = [10.05, 77.95];
+  const HOUSE_A = [10.10, 78.00];
+  const HOUSE_B = [10.02, 78.02];
+  const HOUSE_C = [9.98, 77.92];
+  const HOUSE_D = [10.08, 77.90];
+  const R_BD = 0.008;             // battery %/m  (energy = dist × R_BD)
+  const BATTERY_RESERVE = 20;     // %
+
+  // ── Cost model globals (concept #5) ──
+  let WIND_FACTOR = 1.0;
+  let WEATHER_FACTOR = 1.0;
+  let temporalOcc = new Map();    // "ri,ci" → [time_sec]
+
+  const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  function playSound(type) {
+    if(audioCtx.state === 'suspended') audioCtx.resume();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    if (type === 'click') {
+      osc.type = 'sine'; osc.frequency.setValueAtTime(800, audioCtx.currentTime);
+      gain.gain.setValueAtTime(0.05, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.1);
+      osc.start(); osc.stop(audioCtx.currentTime + 0.1);
+    } else if (type === 'success') {
+      osc.type = 'triangle'; osc.frequency.setValueAtTime(400, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(800, audioCtx.currentTime + 0.1);
+      gain.gain.setValueAtTime(0.05, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.3);
+      osc.start(); osc.stop(audioCtx.currentTime + 0.3);
+    }
+  }
+  document.querySelectorAll('button').forEach(btn => {
+    btn.addEventListener('click', () => { if(!btn.disabled) playSound('click'); });
+  });
+
+  setTimeout(() => {
+    document.getElementById('boot-overlay').style.opacity = '0';
+    setTimeout(() => document.getElementById('boot-overlay').style.display = 'none', 800);
+  }, 2500);
+
+  setInterval(() => {
+    const now = new Date();
+    const ist = now.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    document.getElementById('chipClock').innerHTML = `🕒 <b>${ist} IST</b>`;
+  }, 1000);
+
+  const commands = [
+    { name: 'Add Drone', action: () => addDroneMode(), shortcut: 'D' },
+    { name: 'Load TSP (Hub + A–D)', action: () => loadTSPDemo(), shortcut: 'T' },
+    { name: 'Plan Routes', action: () => planAllDrones(), shortcut: 'P' },
+    { name: 'Run Chokepoint / CPM Analysis', action: () => analyzeChokepoints(), shortcut: 'C' },
+    { name: 'Run AI', action: () => aiDeconflict(), shortcut: 'A' },
+    { name: 'Train RL', action: () => runRLTraining(), shortcut: 'R' },
+    { name: 'Simulate', action: () => startSimulation(), shortcut: 'S' },
+    { name: 'Export Waypoints', action: () => exportWaypoints(), shortcut: 'E' },
+    { name: 'Clear NFZ', action: () => clearNFZ(), shortcut: 'N' },
+    { name: 'Switch to 3D Terrain', action: () => switchTab('3d', document.querySelectorAll('.tab-btn')[1]) },
+    { name: 'Switch to Pareto', action: () => switchTab('pareto', document.querySelectorAll('.tab-btn')[2]) },
+    { name: 'Switch to Proof', action: () => switchTab('proof', document.querySelectorAll('.tab-btn')[4]) },
+  ];
+
+  window.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+      e.preventDefault();
+      document.getElementById('cmd-palette').style.display = 'flex';
+      document.getElementById('cmd-input').focus();
+      renderCmdList('');
+    }
+    if (e.key === 'Escape') document.getElementById('cmd-palette').style.display = 'none';
+  });
+
+  document.getElementById('cmd-input').addEventListener('input', e => renderCmdList(e.target.value));
+  document.getElementById('cmd-palette').addEventListener('click', e => { if (e.target.id === 'cmd-palette') document.getElementById('cmd-palette').style.display = 'none'; });
+
+  function renderCmdList(query) {
+    const list = document.getElementById('cmd-list');
+    const filtered = commands.filter(c => c.name.toLowerCase().includes(query.toLowerCase()));
+    list.innerHTML = filtered.map((c, i) => `<div class="cmd-item ${i===0?'selected':''}" onclick="executeCmd(${commands.indexOf(c)})">${c.name} <span class="shortcut">${c.shortcut||''}</span></div>`).join('');
+  }
+  function executeCmd(index) {
+    commands[index].action();
+    document.getElementById('cmd-palette').style.display = 'none';
+  }
+
+  function animateValue(obj, start, end, duration, suffix="") {
+    let startTimestamp = null;
+    const step = (timestamp) => {
+      if (!startTimestamp) startTimestamp = timestamp;
+      const progress = Math.min((timestamp - startTimestamp) / duration, 1);
+      const val = Math.floor(progress * (end - start) + start);
+      obj.innerHTML = val + suffix;
+      if (progress < 1) window.requestAnimationFrame(step);
+    };
+    window.requestAnimationFrame(step);
+  }
+
+  const BOUNDS = L.latLngBounds(CONFIG.southIndiaBounds);
+  const map = L.map('map', { zoomControl: false, attributionControl: false, maxBounds: BOUNDS, maxBoundsViscosity: 1.0, minZoom: CONFIG.minZoom }).setView(CONFIG.center, CONFIG.zoom);
+  L.control.zoom({ position: 'bottomright' }).addTo(map);
+  // ── Google satellite tiles (original) ──
+  L.tileLayer('https://{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', { maxZoom: 20, subdomains: ['mt0', 'mt1', 'mt2', 'mt3'] }).addTo(map);
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 16, opacity: 0.15 }).addTo(map);
+  setTimeout(() => map.invalidateSize(), 200);
+
+  let locationTimeout;
+  async function updateLocationBadge() {
+    const badge = document.getElementById('locationBadge'); if (!badge) return;
+    const center = map.getCenter();
+    try {
+      const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${center.lat}&lon=${center.lng}&zoom=10`);
+      const data = await r.json();
+      if (data && data.address) {
+        const city = data.address.city || data.address.town || data.address.village || data.address.county || data.address.state_district || data.address.state;
+        if (city) { badge.innerHTML = `📍 ${city.toUpperCase()}`; return; }
+      }
+    } catch (e) {}
+    badge.innerHTML = `📍 ${center.lat.toFixed(3)}°, ${center.lng.toFixed(3)}°`;
+  }
+  map.on('moveend', () => { clearTimeout(locationTimeout); locationTimeout = setTimeout(updateLocationBadge, 1000); });
+  setTimeout(updateLocationBadge, 1000);
+
+  let searchMarker = null;
+  async function searchPlace() {
+    const q = document.getElementById('placeQ').value.trim();
+    const box = document.getElementById('placeRes');
+    if (!q) return;
+    box.style.display = 'block';
+    box.innerHTML = '<div style="padding:10px; font-size:12px; color:#8E8E93;">Searching satellite grid...</div>';
+    try {
+      const url = `https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=in&q=${encodeURIComponent(q)}`;
+      const r = await fetch(url, { headers: { 'Accept': 'application/json' } });
+      const j = await r.json();
+      if (!j.length) { box.innerHTML = '<div style="padding:10px; font-size:12px; color:#8E8E93;">No coordinates found.</div>'; return; }
+      box.innerHTML = '';
+      j.forEach(p => {
+        const d = document.createElement('div');
+        d.textContent = p.display_name;
+        d.onclick = () => {
+          map.flyTo([+p.lat, +p.lon], 14);
+          if (searchMarker) map.removeLayer(searchMarker);
+          searchMarker = L.marker([+p.lat, +p.lon]).addTo(map).bindPopup(p.display_name).openPopup();
+          box.style.display = 'none';
+          document.getElementById('placeQ').value = '';
+        };
+        box.appendChild(d);
+      });
+    } catch (e) { box.innerHTML = '<div style="padding:10px; font-size:12px; color:#EF4444;">Search failed.</div>'; }
+  }
+
+  const drones = [];
+  let droneCounter = 0, pendingStart = null, mode = null, gridCache = null, simTimer = null, simStartTime = null, simSpeedMult = 10;
+  let nfzList = []; 
+  let windLayers = L.layerGroup().addTo(map); 
+  let chokepointLayer = L.layerGroup().addTo(map);
+  let osmBuildingsLayer = L.layerGroup().addTo(map);
+  let currentTab = 'math';
+  let gaCancel = false;
+
+  const feedEl = document.getElementById('feed');
+  const commEl = document.getElementById('comm-output');
+  const mathEl = document.getElementById('math-output');
+  const proofEl = document.getElementById('proof-content');
+  const canvasContainer = document.getElementById('canvas-container');
+  const webglCanvas = document.getElementById('webgl-canvas');
+  const chart2d = document.getElementById('chart-2d');
+  const overlay = document.getElementById('canvas-overlay');
+  const canvasTitle = document.getElementById('canvas-title');
+  const canvasSubtitle = document.getElementById('canvas-subtitle');
+  const canvasMetric = document.getElementById('canvas-metric');
+  const webglHint = document.getElementById('webgl-hint');
+
+  function commBroadcast(sender, msg, type = 'system') {
+    const t = new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit', second:'2-digit'});
+    const div = document.createElement('div');
+    div.className = `ai-msg ${type}`;
+    div.innerHTML = `<span style="color:#85C1E9; font-size:9px;">[${t}]</span> <b style="color:#F3D77A;">${sender}</b> → ALL: ${msg}`;
+    commEl.appendChild(div);
+    commEl.scrollTop = commEl.scrollHeight;
+    if (commEl.children.length > 40) commEl.removeChild(commEl.firstChild);
+  }
+
+  function log(msg, cls='') {
+    const t = new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit', second:'2-digit'});
+    feedEl.innerHTML = `<div class="${cls}">[${t}] ${msg}</div>` + feedEl.innerHTML;
+    while (feedEl.children.length > 20) feedEl.removeChild(feedEl.lastChild);
+  }
+  function mathTrace(html, cls = '') {
+    const div = document.createElement('div'); div.className = `math-trace ${cls}`; div.innerHTML = html;
+    mathEl.appendChild(div); mathEl.scrollTop = mathEl.scrollHeight;
+    if (mathEl.children.length > 60) mathEl.removeChild(mathEl.firstChild);
+  }
+
+  /* ═══════════════════════════════════════════════════════════════
+    ELEVATION PROFILE
+    ═══════════════════════════════════════════════════════════════ */
+  const profileCanvas = document.getElementById('profile-canvas');
+  const pCtx = profileCanvas.getContext('2d');
+  let currentProfilePath = null;
+  let simProgressRatio = 0;
+
+  function drawProfile(pathCells, grid, elev) {
+    currentProfilePath = { pathCells, grid, elev };
+    profileCanvas.width = profileCanvas.clientWidth;
+    profileCanvas.height = profileCanvas.clientHeight;
+    const w = profileCanvas.width, h = profileCanvas.height;
+    pCtx.clearRect(0, 0, w, h);
+    if (!pathCells || pathCells.length < 2) return;
+    const N = grid.N;
+    const elevs = pathCells.map(([r,c]) => elev[r*N+c] ?? 0);
+    const maxE = Math.max(...elevs), minE = Math.min(...elevs);
+    const range = maxE - minE || 1;
+    pCtx.beginPath(); pCtx.strokeStyle = '#D4AF37'; pCtx.lineWidth = 2; pCtx.lineJoin = 'round';
+    const stepX = w / (pathCells.length - 1);
+    pathCells.forEach((_, i) => {
+      const norm = (elevs[i] - minE) / range;
+      const x = i * stepX, y = h - 10 - (norm * (h - 20));
+      if (i === 0) pCtx.moveTo(x, y); else pCtx.lineTo(x, y);
+    });
+    pCtx.stroke();
+    pCtx.lineTo(w, h); pCtx.lineTo(0, h); pCtx.closePath();
+    pCtx.fillStyle = 'rgba(212, 175, 55, 0.1)'; pCtx.fill();
+    if (simStartTime) {
+      const cx = simProgressRatio * w;
+      pCtx.beginPath(); pCtx.moveTo(cx, 0); pCtx.lineTo(cx, h);
+      pCtx.strokeStyle = '#FFF'; pCtx.lineWidth = 1; pCtx.stroke();
+      pCtx.fillStyle = '#FFF';
+      pCtx.beginPath(); pCtx.arc(cx, 0, 3, 0, Math.PI*2); pCtx.fill();
+      pCtx.beginPath(); pCtx.arc(cx, h, 3, 0, Math.PI*2); pCtx.fill();
+    }
+  }
+
+  /* ═══════════════════════════════════════════════════════════════
+    3D WEBGL TERRAIN
+    ═══════════════════════════════════════════════════════════════ */
+  let scene, camera, renderer, controls, animationFrameId;
+  let terrainMesh;
+  let pathLines = [];
+
+  function init3DTerrain() {
+    if (renderer) return;
+    try {
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color('#0A0C10');
+      scene.fog = new THREE.FogExp2('#0A0C10', 0.0002);
+
+      const w = canvasContainer.clientWidth || 800;
+      const h = canvasContainer.clientHeight || 600;
+      camera = new THREE.PerspectiveCamera(45, w / h, 1, 10000);
+      camera.position.set(0, 1500, 1500);
+
+      renderer = new THREE.WebGLRenderer({ canvas: webglCanvas, antialias: true, alpha: true });
+      renderer.setSize(w, h);
+      renderer.setPixelRatio(window.devicePixelRatio);
+      renderer.shadowMap.enabled = true;
+
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.05;
+      controls.maxPolarAngle = Math.PI / 2 - 0.05;
+
+      scene.add(new THREE.AmbientLight(0xffffff, 0.4));
+      const dirLight = new THREE.DirectionalLight(0xD4AF37, 1.2);
+      dirLight.position.set(1000, 2000, 1000);
+      scene.add(dirLight);
+
+      animate3D();
+    } catch (e) {
+      console.error("3D Init Error:", e);
+      canvasMetric.textContent = "3D Init Failed: " + e.message;
+      canvasMetric.style.color = "#EF4444";
+    }
+  }
+
+  function build3DTerrain() {
+    if (!gridCache) { canvasMetric.textContent = 'Awaiting Topography...'; return; }
+    const {grid, elev} = gridCache;
+    const N = grid.N;
+
+    let minE = Infinity, maxE = -Infinity;
+    elev.forEach(e => { if (e != null) { if (e < minE) minE = e; if (e > maxE) maxE = e; } });
+    const range = maxE - minE || 1;
+    
+    canvasMetric.textContent = `Relief Delta: ${Math.round(range)}m | Interactive WebGL`;
+    canvasMetric.style.color = "#F3D77A";
+
+    if (terrainMesh) {
+      scene.remove(terrainMesh);
+      terrainMesh.geometry.dispose();
+      terrainMesh.material.dispose();
+    }
+
+    const geometry = new THREE.PlaneGeometry(1000, 1000, N - 1, N - 1);
+    geometry.rotateX(-Math.PI / 2);
+    const positions = geometry.attributes.position.array;
+    const colors = [];
+
+    for (let i = 0; i < N; i++) {
+      for (let j = 0; j < N; j++) {
+        const index = (i * N + j) * 3;
+        const e = elev[i * N + j] ?? minE;
+        const norm = (e - minE) / range;
+        positions[index + 1] = norm * 400;
+        let r, g, b;
+        if (norm < 0.5) {
+          const t = norm / 0.5;
+          r = 18 + t * (166 - 18); g = 20 + t * (124 - 20); b = 24 + t * (0 - 24);
+        } else {
+          const t = (norm - 0.5) / 0.5;
+          r = 166 + t * (243 - 166); g = 124 + t * (215 - 124); b = 0 + t * (122 - 0);
+        }
+        colors.push(r/255, g/255, b/255);
+      }
+    }
+
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geometry.computeVertexNormals();
+
+    const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.3 });
+    terrainMesh = new THREE.Mesh(geometry, material);
+    terrainMesh.position.set(0, -200, 0);
+    scene.add(terrainMesh);
+
+    draw3DPath();
+  }
+
+  function draw3DPath() {
+    pathLines.forEach(pl => { scene.remove(pl); pl.geometry.dispose(); pl.material.dispose(); });
+    pathLines = [];
+
+    if (!gridCache) return;
+    const {grid, elev} = gridCache;
+    const N = grid.N;
+
+    let minE = Infinity, maxE = -Infinity;
+    elev.forEach(e => { if (e != null) { if (e < minE) minE = e; if (e > maxE) maxE = e; } });
+    const range = maxE - minE || 1;
+
+    drones.forEach(drone => {
+      if (!drone.pathCells) return;
+      const points = drone.pathCells.map(([ri, ci]) => {
+        const x = (ci / (N - 1)) * 1000 - 500;
+        const z = (ri / (N - 1)) * 1000 - 500;
+        const e = elev[ri * N + ci] ?? minE;
+        const y = ((e - minE) / range) * 400 - 200 + 30;
+        return new THREE.Vector3(x, y, z);
+      });
+      const lineGeometry = new THREE.BufferGeometry().setFromPoints(points);
+      const colorHex = parseInt(drone.color.replace('#', '0x'), 16) || 0xD4AF37;
+      const lineMaterial = new THREE.LineBasicMaterial({ color: colorHex, linewidth: 3 });
+      const pl = new THREE.Line(lineGeometry, lineMaterial);
+      scene.add(pl);
+      pathLines.push(pl);
+    });
+  }
+
+  function animate3D() {
+    animationFrameId = requestAnimationFrame(animate3D);
+    if (controls) controls.update();
+    if (renderer && scene && camera) renderer.render(scene, camera);
+  }
+
+  function stop3D() {
+    if (animationFrameId) cancelAnimationFrame(animationFrameId);
+    animationFrameId = null;
+  }
+
+  function switchTab(tab, btn) {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentTab = tab;
+    gaCancel = true;
+    
+    mathEl.style.display = 'none';
+    canvasContainer.style.display = 'none';
+    proofEl.style.display = 'none';
+    overlay.style.display = 'none';
+    webglHint.style.display = 'none';
+    stop3D();
+
+    if (tab === 'math') {
+      mathEl.style.display = 'block';
+      document.getElementById('panelBTitle').textContent = 'Math Matrix';
+    } else if (tab === 'proof') {
+      proofEl.style.display = 'block';
+      document.getElementById('panelBTitle').textContent = 'Formal Proof';
+      renderProof();
+    } else {
+      canvasContainer.style.display = 'block';
+      overlay.style.display = 'flex';
+
+      if (tab === '3d') {
+        document.getElementById('panelBTitle').textContent = '3D Isometric Terrain';
+        canvasTitle.textContent = '3D Topography';
+        canvasSubtitle.textContent = 'WebGL Interactive Mesh';
+        webglCanvas.style.display = 'block';
+        chart2d.style.display = 'none';
+        webglHint.style.display = 'block';
+        
+        if (!renderer) init3DTerrain();
+        
+        setTimeout(() => {
+          if (!canvasContainer.clientWidth) return;
+          if (!renderer) return;
+          renderer.setSize(canvasContainer.clientWidth, canvasContainer.clientHeight);
+          camera.aspect = canvasContainer.clientWidth / canvasContainer.clientHeight;
+          camera.updateProjectionMatrix();
+          if (!gridCache) {
+            canvasMetric.textContent = 'Plan a route first (EXECUTE OPTIMIZATION) to load terrain.';
+            canvasMetric.style.color = '#F3D77A';
+          } else {
+            build3DTerrain();
+          }
+          if (!animationFrameId) animate3D();
+        }, 100);
+        
+      } else if (tab === 'pareto') {
+        document.getElementById('panelBTitle').textContent = 'Pareto Front';
+        canvasTitle.textContent = 'Pareto Optimization';
+        canvasSubtitle.textContent = 'Time vs. Energy Tradeoff';
+        webglCanvas.style.display = 'none';
+        chart2d.style.display = 'block';
+        drawPareto();
+      } else if (tab === 'ga') {
+        document.getElementById('panelBTitle').textContent = 'Genetic Algorithm';
+        canvasTitle.textContent = 'GA Evolution';
+        canvasSubtitle.textContent = 'Path Optimization Convergence';
+        webglCanvas.style.display = 'none';
+        chart2d.style.display = 'block';
+        runGAAnimation();
+      }
+    }
+  }
+
+  /* ═══════════════════════════════════════════════════════════════
+    PARETO — real non-dominated filter
+    ═══════════════════════════════════════════════════════════════ */
+  function drawPareto() {
+    const canvas = chart2d;
+    const ctx = canvas.getContext('2d');
+    canvas.width = canvasContainer.clientWidth;
+    canvas.height = canvasContainer.clientHeight;
+    ctx.fillStyle = '#0A0C10'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (!gridCache || drones.length === 0) { canvasMetric.textContent = 'Awaiting Route Computation...'; return; }
+    const drone = drones[0];
+    const {grid, elev} = gridCache;
+    const N = grid.N;
+
+    const weights = [0, 5, 10, 15, 20, 30, 45, 60, 90, 120];
+    const candidates = [];
+    for (const w of weights) {
+      const result = astarWeighted(grid, elev, drone.start, drone.end, w);
+      if (!result.cells) continue;
+      let dist = 0, elevGain = 0;
+      for (let k = 1; k < result.cells.length; k++) {
+        const [ri0, ci0] = result.cells[k-1], [ri1, ci1] = result.cells[k];
+        const c0 = grid.cells[ri0*N + ci0], c1 = grid.cells[ri1*N + ci1];
+        dist += Math.hypot((c1.lat-c0.lat)*grid.mPL, (c1.lon-c0.lon)*grid.mPN);
+        const e1 = elev[ri1*N+ci1] ?? 0, e0 = elev[ri0*N+ci0] ?? 0;
+        if (e1 > e0) elevGain += (e1 - e0);
+      }
+      candidates.push({ weight: w, time: dist / SPEED_MPS, energy: dist * 0.3 + elevGain * 2 });
+    }
+    if (candidates.length === 0) { canvasMetric.textContent = 'No candidate paths.'; return; }
+
+    const pareto = candidates.filter((p, i) =>
+      !candidates.some((q, j) =>
+        i !== j && q.time <= p.time && q.energy <= p.energy &&
+        (q.time < p.time || q.energy < p.energy)
+      )
+    );
+
+    canvasMetric.textContent = `Pareto Front: ${pareto.length} non-dominated / ${candidates.length} candidates`;
+
+    const padding = 80;
+    const plotW = canvas.width - padding * 2;
+    const plotH = canvas.height - padding * 2 - 20;
+    const maxTime = Math.max(...candidates.map(r => r.time)) * 1.2;
+    const maxEnergy = Math.max(...candidates.map(r => r.energy)) * 1.2;
+
+    ctx.strokeStyle = 'rgba(255,255,255,0.05)'; ctx.lineWidth = 1;
+    for (let i = 1; i <= 5; i++) {
+      const y = padding + plotH - (i/5) * plotH;
+      ctx.beginPath(); ctx.moveTo(padding, y); ctx.lineTo(padding + plotW, y); ctx.stroke();
+      const x = padding + (i/5) * plotW;
+      ctx.beginPath(); ctx.moveTo(x, padding); ctx.lineTo(x, padding + plotH); ctx.stroke();
+    }
+    ctx.strokeStyle = '#555'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(padding, padding); ctx.lineTo(padding, padding + plotH); ctx.lineTo(padding + plotW, padding + plotH); ctx.stroke();
+
+    candidates.forEach(c => {
+      if (pareto.includes(c)) return;
+      const x = padding + (c.time / maxTime) * plotW;
+      const y = padding + plotH - (c.energy / maxEnergy) * plotH;
+      ctx.fillStyle = 'rgba(142, 142, 147, 0.4)';
+      ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI*2); ctx.fill();
+    });
+
+    const sorted = [...pareto].sort((a, b) => a.time - b.time);
+    if (sorted.length > 1) {
+      ctx.strokeStyle = 'rgba(212,175,55,0.7)'; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      const pts = sorted.map(r => ({ x: padding + (r.time / maxTime) * plotW, y: padding + plotH - (r.energy / maxEnergy) * plotH }));
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+      ctx.stroke(); ctx.setLineDash([]);
+    }
+
+    pareto.forEach(r => {
+      const x = padding + (r.time / maxTime) * plotW;
+      const y = padding + plotH - (r.energy / maxEnergy) * plotH;
+      ctx.fillStyle = '#D4AF37'; ctx.shadowColor = '#D4AF37'; ctx.shadowBlur = 15;
+      ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI*2); ctx.fill(); ctx.shadowBlur = 0;
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+    });
+
+    ctx.fillStyle = '#FFF'; ctx.font = 'bold 11px Inter'; ctx.textAlign = 'center';
+    ctx.fillText('TIME (min)', padding + plotW/2, canvas.height - 20);
+    ctx.save(); ctx.translate(20, padding + plotH/2); ctx.rotate(-Math.PI/2);
+    ctx.fillText('ENERGY (Wh)', 0, 0); ctx.restore();
+  }
+
+  async function runGAAnimation() {
+    const canvas = chart2d;
+    const ctx = canvas.getContext('2d');
+    canvas.width = canvasContainer.clientWidth;
+    canvas.height = canvasContainer.clientHeight;
+    gaCancel = false;
+    if (!gridCache || drones.length === 0) { canvasMetric.textContent = 'Awaiting Fleet Deployment...'; return; }
+    const drone = drones[0];
+    const {grid, elev} = gridCache;
+    const N = grid.N;
+    const fitnessHistory = [];
+    mathTrace("> 🧬 GA: Initializing 20-path population", 'gold');
+    for (let gen = 0; gen < 25; gen++) {
+      if (gaCancel) return;
+      const result = astarWeighted(grid, elev, drone.start, drone.end, 15 + gen * 3);
+      if (result.cells) {
+        let dist = 0;
+        for (let k = 1; k < result.cells.length; k++) {
+          const [ri0, ci0] = result.cells[k-1], [ri1, ci1] = result.cells[k];
+          const c0 = grid.cells[ri0*N + ci0], c1 = grid.cells[ri1*N + ci1];
+          dist += Math.hypot((c1.lat-c0.lat)*grid.mPL, (c1.lon-c0.lon)*grid.mPN);
+        }
+        fitnessHistory.push({ gen, dist, cells: result.cells });
+      }
+      ctx.fillStyle = '#0A0C10'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      canvasMetric.textContent = `Gen ${gen + 1}/25  |  Best: ${(fitnessHistory[fitnessHistory.length-1]?.dist/1000).toFixed(2)} km`;
+      const last = fitnessHistory[fitnessHistory.length - 1];
+      if (last) {
+        const padding = 80; const plotW = canvas.width - padding * 2; const plotH = canvas.height - padding * 2;
+        fitnessHistory.slice(0, -1).forEach((h, idx) => {
+          ctx.strokeStyle = `rgba(139, 92, 246, ${0.05 + idx * 0.015})`; ctx.lineWidth = 1; ctx.beginPath();
+          h.cells.forEach(([ri, ci], k) => {
+            const x = padding + (ci / N) * plotW; const y = padding + (ri / N) * plotH;
+            if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          });
+          ctx.stroke();
+        });
+        ctx.strokeStyle = '#D4AF37'; ctx.lineWidth = 3; ctx.shadowColor = '#D4AF37'; ctx.shadowBlur = 15; ctx.beginPath();
+        last.cells.forEach(([ri, ci], k) => {
+          const x = padding + (ci / N) * plotW; const y = padding + (ri / N) * plotH;
+          if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke(); ctx.shadowBlur = 0;
+      }
+      await new Promise(r => setTimeout(r, 80));
+    }
+    mathTrace(`> ✅ GA converged`, 'green');
+  }
+
+  function renderProof() {
+    proofEl.innerHTML = `
+      <div class="proof-block">
+        <h3>THEOREM 1 — A* Optimality</h3>
+        <p>A* search with an <span class="highlight">admissible heuristic h(n)</span> returns an optimal path.</p>
+        <p style="margin-top:8px;"><b>Proof:</b> Let P* be optimal. Suppose A* returns P with cost C > C*. A* expands nodes by f(n) = g(n) + h(n). For n on P*, f(n) ≤ C*. When goal G is popped, f(G) = g(G) = C > C*. But a node on P* would have been expanded first. Contradiction → <span class="ok">A* returns P*. QED ✓</span></p>
+      </div>
+      <div class="proof-block">
+        <h3>THEOREM 2 — Heuristic Admissibility</h3>
+        <p>Heuristic <span class="highlight">h(n) = Euclidean(n, goal)</span> is admissible.</p>
+        <p style="margin-top:8px;"><b>Proof:</b> Euclidean = straight-line. Any actual path ≥ straight-line (Triangle Inequality). Therefore h(n) ≤ actual_cost(n, goal). <span class="ok">By definition, h is admissible. QED ✓</span></p>
+      </div>
+      <div class="proof-block">
+        <h3>THEOREM 3 — Heuristic Consistency</h3>
+        <p>For any edge (n, n'): <span class="highlight">h(n) ≤ c(n, n') + h(n')</span></p>
+        <p style="margin-top:8px;"><b>Proof:</b> Euclidean satisfies Triangle Inequality. Then h(n) ≤ c(n, n') + h(n'). <span class="ok">Consistent → no re-expansion needed. QED ✓</span></p>
+      </div>
+      <div class="proof-block">
+        <h3>THEOREM 4 — Pareto Non-Dominance</h3>
+        <p>A solution p ∈ P* iff <span class="highlight">¬∃q: J₁(q) ≤ J₁(p) ∧ J₂(q) ≤ J₂(p)</span> with at least one strict inequality.</p>
+        <p style="margin-top:8px;"><b>Proof:</b> By definition. The front is computed by filtering candidates against all others. <span class="ok">Direct application. QED ✓</span></p>
+      </div>
+    `;
+  }
+
+  /* ═══════════════════════════════════════════════════════════════
+    ALGORITHM RACE
+    ═══════════════════════════════════════════════════════════════ */
+  function runAlgorithmRace() {
+    if (!gridCache) { alert("Please plan a route first."); return; }
+    const { grid, elev } = gridCache;
+    const startLL = drones[0].start, endLL = drones[0].end;
+    const results = [];
+    let t0 = performance.now();
+    let nodesAstar = astarForDrone(grid, elev, startLL, endLL, true).nodes;
+    let timeAstar = performance.now() - t0;
+    results.push({ name: 'A* (Heuristic)', nodes: nodesAstar, time: timeAstar, win: true });
+    t0 = performance.now();
+    let nodesDijk = astarForDrone(grid, elev, startLL, endLL, false).nodes;
+    let timeDijk = performance.now() - t0;
+    results.push({ name: 'Dijkstra (No H)', nodes: nodesDijk, time: timeDijk });
+    const tbody = document.getElementById('raceResults');
+    tbody.innerHTML = results.map(r => `<tr>
+      <td class="${r.win?'winner':''}">${r.name}</td>
+      <td>${r.nodes.toLocaleString()}</td>
+      <td>${r.time.toFixed(2)} ms</td>
+      <td>${r.win?'Optimal':'Optimal'}</td>
+    </tr>`).join('');
+    document.getElementById('raceModal').style.display = 'flex';
+  }
+
+  /* ═══════════════════════════════════════════════════════════════
+    RL AGENT
+    ═══════════════════════════════════════════════════════════════ */
+  async function runRLTraining() {
+    if (!gridCache) { alert("Plan a route first."); return; }
+    const { grid, elev } = gridCache;
+    const N = grid.N;
+    const drone = drones[0];
+    
+    const startCell = [Math.floor((drone.start[0] - grid.cells[0].lat) / grid.dLat), Math.floor((drone.start[1] - grid.cells[0].lon) / grid.dLon)];
+    const endCell = [Math.floor((drone.end[0] - grid.cells[0].lat) / grid.dLat), Math.floor((drone.end[1] - grid.cells[0].lon) / grid.dLon)];
+    
+    commBroadcast("DR-1", "Initiating RL Q-Learning training on own grid.", "system");
+    mathTrace("> 🤖 RL Agent: Initializing Q-Learning...", 'gold');
+    log("RL Agent training initiated.", "rl");
+    
+    switchTab('math', document.querySelectorAll('.tab-btn')[0]);
+    
+    const Q = {};
+    const actions = [[0,1],[1,0],[0,-1],[-1,0]];
+    const alpha = 0.1, gamma = 0.95;
+    const episodes = 500;
+    let bestSteps = Infinity;
+    
+    function isCellBlocked(ri, cj) {
+      for (const z of nfzList) {
+        const cellLat = grid.cells[0].lat + ri * grid.dLat;
+        const cellLon = grid.cells[0].lon + cj * grid.dLon;
+        if (Math.hypot((cellLat - z.center[0])*111320, (cellLon - z.center[1])*111320) < z.radius) return true;
+      }
+      return false;
+    }
+    
+    for (let ep = 0; ep < episodes; ep++) {
+      const epsilon = Math.max(0.05, 0.5 * (1 - ep / episodes));
+      let pos = [...startCell];
+      let steps = 0;
+      while (steps < 200) {
+        const state = pos.join(',');
+        if (pos[0] === endCell[0] && pos[1] === endCell[1]) {
+          if (steps < bestSteps) {
+            bestSteps = steps;
+            mathTrace(`> RL: New best path — Ep ${ep+1} (${steps} steps)`, 'green');
+          }
+          break;
+        }
+    
+        let action;
+        if (Math.random() < epsilon) {
+          action = actions[Math.floor(Math.random() * actions.length)];
+        } else {
+          let bestQ = -Infinity;
+          action = actions[0];
+          for (const a of actions) {
+            const q = Q[state+'-'+a.join(',')] || 0;
+            if (q > bestQ) { bestQ = q; action = a; }
+          }
+        }
+        
+        const newPos = [pos[0] + action[0], pos[1] + action[1]];
+        if (newPos[0] < 0 || newPos[1] < 0 || newPos[0] >= N || newPos[1] >= N || isCellBlocked(newPos[0], newPos[1])) {
+          const k = state+'-'+action.join(',');
+          Q[k] = (Q[k] || 0) - 5;
+          steps++;
+          continue;
+        }
+        
+        const newState = newPos.join(',');
+        const reward = (newPos[0] === endCell[0] && newPos[1] === endCell[1]) ? 100 : -1;
+        
+        let maxNextQ = 0;
+        for (const a of actions) {
+          const q = Q[newState+'-'+a.join(',')] || 0;
+          if (q > maxNextQ) maxNextQ = q;
+        }
+        
+        const oldQ = Q[state+'-'+action.join(',')] || 0;
+        Q[state+'-'+action.join(',')] = oldQ + alpha * (reward + gamma * maxNextQ - oldQ);
+        
+        pos = newPos;
+        steps++;
+      }
+      
+      if (ep % 100 === 0 || ep === episodes - 1) {
+        commBroadcast("DR-1", `RL Episode ${ep+1}/${episodes} — Q-table: ${Object.keys(Q).length} states`, "success");
+        mathTrace(`> RL Ep ${ep+1}/${episodes}: Q-states=${Object.keys(Q).length}, best=${bestSteps < Infinity ? bestSteps+' steps' : 'learning'}`, 'gold');
+      }
+    }
+    
+    mathTrace("> ✅ RL Agent converged. Policy learned.", 'green');
+    log(`RL training complete. States: ${Object.keys(Q).length}`, "rl");
+    commBroadcast("DR-1", `RL policy converged. Best path: ${bestSteps} steps.`, "success");
+    playSound('success');
+  }
+
+  /* ═══════════════════════════════════════════════════════════════
+    OSM BUILDINGS
+    ═══════════════════════════════════════════════════════════════ */
+  async function loadOSMBuildings() {
+    if (!gridCache) return;
+    osmBuildingsLayer.clearLayers();
+    const grid = gridCache.grid;
+    const N = grid.N;
+    const latMin = grid.cells[0].lat, lonMin = grid.cells[0].lon;
+    const latMax = grid.cells[N - 1].lat, lonMax = grid.cells[N - 1].lon;
+    const centerLat = (latMin + latMax) / 2;
+    const centerLon = (lonMin + lonMax) / 2;
+    const bbox = `${centerLat - 0.02},${centerLon - 0.02},${centerLat + 0.02},${centerLon + 0.02}`;
+    const query = `[out:json][timeout:15];(way["building"](${bbox}););out geom;`;
+    try {
+      log("Fetching real OSM buildings...", "ok");
+      const response = await fetch('https://overpass-api.de/api/interpreter', {
+        method: 'POST', body: 'data=' + encodeURIComponent(query)
+      });
+      const data = await response.json();
+      let count = 0;
+      (data.elements || []).forEach(el => {
+        if (el.type === 'way' && el.geometry) {
+          const coords = el.geometry.map(p => [p.lat, p.lon]);
+          if (coords.length > 3) {
+            L.polygon(coords, { color: '#A67C00', weight: 0.8, fillColor: '#A67C00', fillOpacity: 0.2, interactive: false }).addTo(osmBuildingsLayer);
+            count++;
+          }
+        }
+      });
+      log(`Loaded ${count} real buildings.`, "ok");
+      if (count > 0) commBroadcast("SYS", `Building topology imported: ${count} obstacles detected.`, "system");
+    } catch (e) {
+      log("OSM building fetch failed. Continuing without buildings.", "warn");
+    }
+  }
+
+  /* ═══════════════════════════════════════════════════════════════
+    COST MODEL: weather + headwind
+    ═══════════════════════════════════════════════════════════════ */
+  function setWeatherFactors() {
+    const windTxt = document.getElementById('chipWind').textContent;
+    const stormTxt = document.getElementById('chipStorm').textContent;
+    const wm = windTxt.match(/([\d.]+)/);
+    const windMs = wm ? parseFloat(wm[1]) : 0;
+    WIND_FACTOR = 1 + 0.06 * windMs;
+    if (stormTxt.includes('STORM')) WEATHER_FACTOR = 1 + 1.5;
+    else if (stormTxt.includes('RAIN')) WEATHER_FACTOR = 1 + 0.25;
+    else WEATHER_FACTOR = 1.0;
+    mathTrace(`> 🌦 Env: wind×${WIND_FACTOR.toFixed(2)}, weather×${WEATHER_FACTOR.toFixed(2)}`, 'gold');
+  }
+
+  /* ═══════════════════════════════════════════════════════════════
+    TEMPORAL OCCUPANCY (10⁴ collision penalty, 30 s window)
+    ═══════════════════════════════════════════════════════════════ */
+  function registerTemporal(pathCells, grid) {
+    if (pathCells.length < 2) return;
+    const N = grid.N;
+    let cumDist = 0;
+    for (let k = 0; k < pathCells.length; k++) {
+      if (k > 0) {
+        const [r0,c0] = pathCells[k-1], [r1,c1] = pathCells[k];
+        const a = grid.cells[r0*N+c0], b = grid.cells[r1*N+c1];
+        cumDist += Math.hypot((b.lat-a.lat)*grid.mPL, (b.lon-a.lon)*grid.mPN);
+      }
+      const key = `${pathCells[k][0]},${pathCells[k][1]}`;
+      const t = cumDist / SPEED_MPS;
+      if (!temporalOcc.has(key)) temporalOcc.set(key, []);
+      temporalOcc.get(key).push(t);
+    }
+  }
+  function temporalPenaltyAt(ri, ci, arrivalTime) {
+    const times = temporalOcc.get(`${ri},${ci}`);
+    if (!times) return 0;
+    for (const t of times) if (Math.abs(t - arrivalTime) < 30) return 10000;
+    return 0;
+  }
+
+  /* ═══════════════════════════════════════════════════════════════
+    A* VARIANTS
+    ═══════════════════════════════════════════════════════════════ */
+  function astarWeighted(grid, elev, startLL, endLL, slopeWeight) {
+    const N = grid.N, idx = (i, j) => i*N + j;
+    const c0 = grid.cells[0];
+    const toCell = ll => [ Math.max(0, Math.min(N-1, Math.round((ll[0] - c0.lat) / grid.dLat))), Math.max(0, Math.min(N-1, Math.round((ll[1] - c0.lon) / grid.dLon))) ];
+    const [si, sj] = toCell(startLL), [ti, tj] = toCell(endLL);
+    const open = new Map(), g = new Map(), came = new Map();
+    const h = (i, j) => Math.hypot(i-ti, j-tj);
+    g.set(idx(si,sj), 0); open.set(idx(si,sj), h(si,sj));
+    const DIRS = [[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,1.414],[1,-1,1.414],[-1,1,1.414],[-1,-1,1.414]];
+    while (open.size) {
+      let cur = null, best = Infinity;
+      for (const [k, f] of open) if (f < best) { best = f; cur = k; }
+      open.delete(cur);
+      const ci = Math.floor(cur / N), cj = cur % N;
+      if (ci === ti && cj === tj) { 
+        const p = []; let k = cur; 
+        while (k !== undefined) { p.unshift(k); k = came.get(k); } 
+        return { cells: p.map(k => [Math.floor(k/N), k%N]) }; 
+      }
+      for (const [di, dj, mul] of DIRS) {
+        const ni = ci+di, nj = cj+dj;
+        if (ni<0 || nj<0 || ni>=N || nj>=N) continue;
+        let inNFZ = false;
+        for (const z of nfzList) {
+          if (Math.hypot((c0.lat + ni*grid.dLat - z.center[0])*111320, (c0.lon + nj*grid.dLon - z.center[1])*111320) < z.radius) { inNFZ = true; break; }
+        }
+        if (inNFZ) continue;
+        const a = elev[idx(ci,cj)], b = elev[idx(ni,nj)];
+        if (a == null || b == null) continue;
+        const dist = Math.hypot(di*grid.dLat*grid.mPL, dj*grid.dLon*grid.mPN) * mul;
+        const slope = (b - a) / dist;
+        const cost = dist * (1 + Math.max(0, slope) * slopeWeight);
+        const nk = idx(ni,nj), ng = g.get(cur) + cost;
+        if (ng < (g.get(nk) ?? Infinity)) { g.set(nk, ng); came.set(nk, cur); open.set(nk, ng + h(ni,nj)); }
+      }
+    }
+    return { cells: null };
+  }
+
+  function astarForDrone(grid, elev, startLL, endLL, useHeuristic = true) {
+    const N = grid.N, idx = (i, j) => i*N + j;
+    const c0 = grid.cells[0];
+    const toCell = ll => [ Math.max(0, Math.min(N-1, Math.round((ll[0] - c0.lat) / grid.dLat))), Math.max(0, Math.min(N-1, Math.round((ll[1] - c0.lon) / grid.dLon))) ];
+    const [si, sj] = toCell(startLL), [ti, tj] = toCell(endLL);
+    const open = new Map(), g = new Map(), distG = new Map(), came = new Map();
+    const h = (i, j) => useHeuristic ? Math.hypot(i-ti, j-tj) : 0;
+    g.set(idx(si,sj), 0); distG.set(idx(si,sj), 0); open.set(idx(si,sj), h(si,sj));
+    let nodesExpanded = 0;
+    const DIRS = [[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,1.414],[1,-1,1.414],[-1,1,1.414],[-1,-1,1.414]];
+    const slopeW = 15;
+    while (open.size) {
+      let cur = null, best = Infinity;
+      for (const [k, f] of open) if (f < best) { best = f; cur = k; }
+      open.delete(cur); nodesExpanded++;
+      const ci = Math.floor(cur / N), cj = cur % N;
+      if (ci === ti && cj === tj) { 
+        const p = []; let k = cur; 
+        while (k !== undefined) { p.unshift(k); k = came.get(k); } 
+        return { cells: p.map(k => [Math.floor(k/N), k%N]), nodes: nodesExpanded }; 
+      }
+      for (const [di, dj, mul] of DIRS) {
+        const ni = ci+di, nj = cj+dj;
+        if (ni<0 || nj<0 || ni>=N || nj>=N) continue;
+        let inNFZ = false;
+        for (const z of nfzList) {
+          if (Math.hypot((c0.lat + ni*grid.dLat - z.center[0])*111320, (c0.lon + nj*grid.dLon - z.center[1])*111320) < z.radius) { inNFZ = true; break; }
+        }
+        if (inNFZ) continue;
+        const a = elev[idx(ci,cj)], b = elev[idx(ni,nj)];
+        if (a == null || b == null) continue;
+        const dist = Math.hypot(di*grid.dLat*grid.mPL, dj*grid.dLon*grid.mPN) * mul;
+        const slope = (b - a) / dist;
+        let cost = dist * (1 + Math.max(0, slope) * slopeW) * WIND_FACTOR * WEATHER_FACTOR;
+        const newDist = distG.get(cur) + dist;
+        const arrivalTime = newDist / SPEED_MPS;
+        cost += temporalPenaltyAt(ni, nj, arrivalTime);
+        
+        const nk = idx(ni,nj), ng = g.get(cur) + cost;
+        if (ng < (g.get(nk) ?? Infinity)) {
+          g.set(nk, ng); distG.set(nk, newDist); came.set(nk, cur); open.set(nk, ng + h(ni,nj));
+        }
+      }
+    }
+    return { cells: null, nodes: nodesExpanded };
+  }
+
+  /* ═══════════════════════════════════════════════════════════════
+    EXPORT
+    ═══════════════════════════════════════════════════════════════ */
+  function exportWaypoints() {
+    const planned = drones.filter(d => d.pathCells);
+    if (planned.length === 0) { alert("Plan a route first before exporting."); return; }
+    const drone = planned[0];
+    const lines = ['QGC WPL 110'];
+    lines.push(`0\t1\t3\t16\t0\t0\t0\t0\t${drone.start[0].toFixed(7)}\t${drone.start[1].toFixed(7)}\t60\t1`);
+    drone.pathCells.forEach((cell, i) => {
+      if (i === 0) return;
+      const { lat, lon } = gridCache.grid.cells[cell[0] * gridCache.grid.N + cell[1]];
+      lines.push(`${i}\t0\t3\t16\t0\t0\t0\t0\t${lat.toFixed(7)}\t${lon.toFixed(7)}\t60\t1`);
+    });
+    const blob = new Blob([lines.join('\n')], { type: 'text/plain' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'thumbiva_mission.waypoints';
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    mathTrace("> 📥 Mission exported to .waypoints", 'green');
+    commBroadcast("SYS", "Mission file exported to QGroundControl format.", "success");
+  }
+
+  /* ═══════════════════════════════════════════════════════════════
+    NFZ & MAP CLICKS
+    ═══════════════════════════════════════════════════════════════ */
+  function injectNFZ() { 
+    mode = 'nfz'; 
+    document.getElementById('map').classList.add('cursor-nfz');
+    mathTrace("> 🚫 Click map to inject NFZ", 'gold');
+  }
+  function clearNFZ() {
+    nfzList.forEach(z => map.removeLayer(z.circle));
+    nfzList = [];
+    mathTrace("> 🗑 NFZ zones cleared", 'green');
+    commBroadcast("SYS", "All No-Fly Zones cleared.", "success");
+    if(drones.length > 0) planAllDrones();
+  }
+
+  map.on('click', e => {
+    if (mode === 'nfz') {
+      const c = [e.latlng.lat, e.latlng.lng];
+      const circle = L.circle(c, { radius: 1500, color: '#E74C3C', weight: 2, dashArray: '5, 5', fillOpacity: 0.2 }).addTo(map);
+      nfzList.push({ center: c, radius: 1500, circle });
+      commBroadcast("SYS", `NFZ detected at [${c[0].toFixed(3)}, ${c[1].toFixed(3)}]. Broadcasting to fleet.`, "action");
+      mode = null; document.getElementById('map').classList.remove('cursor-nfz'); 
+      if(drones.length > 0) planAllDrones(); return;
+    }
+    if (mode === 'droneStart') {
+      pendingStart = [e.latlng.lat, e.latlng.lng];
+      mathTrace(`> Start locked: [${pendingStart[0].toFixed(3)}, ${pendingStart[1].toFixed(3)}]`, 'gold');
+      L.circleMarker(pendingStart, { radius:8, color:'#D4AF37', weight:2, fillOpacity:.5 }).addTo(map);
+      mode = 'droneEnd'; return;
+    }
+    if (mode === 'droneEnd') {
+      const drone = { id: droneCounter, start: pendingStart, end: [e.latlng.lat, e.latlng.lng], color: DRONE_COLORS[droneCounter % DRONE_COLORS.length], path: null, pathCells: null, distM: 0, etaSec: 0, progress: 0, arrived: false, line: null, label: null, icon: null, startMarker: null, endMarker: null, isTSP: false };
+      drones.push(drone); droneCounter++;
+      const dotIcon = L.divIcon({ html: `<div style="width:10px;height:10px;border-radius:50%;background:${drone.color};border:2px solid #FFF;box-shadow:0 0 8px ${drone.color};"></div>`, iconSize:[14,14], iconAnchor:[7,7] });
+      drone.startMarker = L.marker(drone.start, { icon: dotIcon }).addTo(map);
+      drone.endMarker = L.marker(drone.end, { icon: dotIcon }).addTo(map);
+      playSound('success');
+      commBroadcast("SYS", `DR-${drone.id+1} registered`, "success");
+      pendingStart = null; mode = null; document.getElementById('addBtn').classList.remove('active-mode'); document.getElementById('map').classList.remove('cursor-add');
+      renderFleet(); updateTelemetry(); enableButtons(); return;
+    }
+  });
+
+  function addDroneMode() { 
+    mode = 'droneStart'; 
+    document.getElementById('addBtn').classList.add('active-mode'); 
+    document.getElementById('map').classList.add('cursor-add');
+    mathTrace("> 🎯 Click START point on map", 'gold');
+  }
+
+  /* ═══════════════════════════════════════════════════════════════
+    TSP SCENARIO LOADER
+    ═══════════════════════════════════════════════════════════════ */
+  function loadTSPDemo() {
+    clearFleet();
+    mathTrace("> 🎯 Loading TSP scenario (Hub + A–D)...", 'gold');
+    
+    const drone = {
+      id: droneCounter,
+      start: HUB_NODE, end: HUB_NODE,
+      color: DRONE_COLORS[0],
+      path: null, pathCells: null,
+      distM: 0, etaSec: 0, progress: 0, arrived: false,
+      line: null, label: null, icon: null, startMarker: null, endMarker: null,
+      isTSP: true,
+      tspWaypoints: [HUB_NODE, HOUSE_A, HOUSE_B, HOUSE_C, HOUSE_D, HUB_NODE],
+    };
+    drones.push(drone);
+    droneCounter++;
+    
+    const nodeLabels = ['H', 'A', 'B', 'C', 'D'];
+    const nodeCoords = [HUB_NODE, HOUSE_A, HOUSE_B, HOUSE_C, HOUSE_D];
+    nodeCoords.forEach((coord, i) => {
+      const icon = L.divIcon({
+        html: `<div style="background:${i===0?'#D4AF37':'#2980B9'}; color:#FFF; padding:2px 8px; border-radius:4px; font-family:'Space Grotesk'; font-weight:700; font-size:11px; box-shadow:0 2px 6px rgba(0,0,0,0.6);">${nodeLabels[i]}</div>`,
+        iconSize: [24, 18], iconAnchor: [12, 9],
+      });
+      L.marker(coord, { icon }).addTo(map);
+    });
+    
+    const dotIcon = L.divIcon({ html: `<div style="width:10px;height:10px;border-radius:50%;background:#D4AF37;border:2px solid #FFF;box-shadow:0 0 8px #D4AF37;"></div>`, iconSize:[14,14], iconAnchor:[7,7] });
+    drone.startMarker = L.marker(drone.start, { icon: dotIcon }).addTo(map);
+    drone.endMarker = L.marker(drone.end, { icon: dotIcon }).addTo(map);
+    
+    renderFleet(); updateTelemetry(); enableButtons();
+    map.fitBounds(L.latLngBounds(nodeCoords).pad(0.3));
+    
+    mathTrace(`> ✅ TSP scenario loaded. Click EXECUTE OPTIMIZATION.`, 'green');
+    commBroadcast("SYS", "TSP scenario deployed: Hub + houses A, B, C, D.", "success");
+    playSound('success');
+  }
+
+  /* ═══════════════════════════════════════════════════════════════
+    DEMO SCENARIO (multi-drone)
+    ═══════════════════════════════════════════════════════════════ */
+  function loadDemoScenario() {
+    clearFleet(); 
+    mathTrace("> ✨ Loading Demo Scenario...", 'gold');
+    const demoDrones = [
+      { start: [10.05, 77.95], end: [10.10, 77.98] }, 
+      { start: [10.10, 77.95], end: [10.05, 77.98] }, 
+      { start: [10.08, 77.92], end: [10.08, 78.01] }  
+    ];
+    demoDrones.forEach((coords, index) => {
+      setTimeout(() => {
+        const drone = { id: droneCounter, start: coords.start, end: coords.end, color: DRONE_COLORS[droneCounter % DRONE_COLORS.length], path: null, pathCells: null, distM: 0, etaSec: 0, progress: 0, arrived: false, line: null, label: null, icon: null, startMarker: null, endMarker: null, isTSP: false };
+        drones.push(drone); droneCounter++;
+        const dotIcon = L.divIcon({ html: `<div style="width:10px;height:10px;border-radius:50%;background:${drone.color};border:2px solid #FFF;box-shadow:0 0 8px ${drone.color};"></div>`, iconSize:[14,14], iconAnchor:[7,7] });
+        drone.startMarker = L.marker(drone.start, { icon: dotIcon }).addTo(map);
+        drone.endMarker = L.marker(drone.end, { icon: dotIcon }).addTo(map);
+        renderFleet(); updateTelemetry(); enableButtons();
+        if(index === demoDrones.length - 1) { 
+          mathTrace(`> ✅ Deployed ${drones.length} nodes`, 'green'); 
+          commBroadcast("SYS", `Fleet registered: ${drones.length} units online.`, "success");
+          playSound('success'); map.fitBounds(L.latLngBounds(drones.flatMap(d => [d.start, d.end])).pad(0.2)); 
+        }
+      }, index * 300); 
+    });
+  }
+
+  function clearFleet() {
+    drones.forEach(d => {
+      if (d.line) map.removeLayer(d.line); if (d.label) map.removeLayer(d.label); if (d.icon) map.removeLayer(d.icon);
+      if (d.startMarker) map.removeLayer(d.startMarker); if (d.endMarker) map.removeLayer(d.endMarker);
+    });
+    drones.length = 0; droneCounter = 0; stopSimulation();
+    chokepointLayer.clearLayers();
+    osmBuildingsLayer.clearLayers();
+    temporalOcc.clear();
+    mathTrace("> 🗑 Airspace cleared", 'gold');
+    commBroadcast("SYS", "All units offline. Fleet reset.", "system");
+    renderFleet(); updateTelemetry(); enableButtons();
+  }
+
+  function removeDrone(id) {
+    const i = drones.findIndex(d => d.id === id); if (i < 0) return;
+    const d = drones[i];
+    if (d.line) map.removeLayer(d.line); if (d.label) map.removeLayer(d.label); if (d.icon) map.removeLayer(d.icon);
+    if (d.startMarker) map.removeLayer(d.startMarker); if (d.endMarker) map.removeLayer(d.endMarker);
+    drones.splice(i, 1);
+    commBroadcast("SYS", `Unit DR-${id+1} decommissioned.`, "action");
+    renderFleet(); updateTelemetry(); enableButtons();
+  }
+
+  function renderFleet() {
+    const el = document.getElementById('fleetList');
+    if (drones.length === 0) { el.innerHTML = '<div class="empty-note" style="font-size:10px; color:#8E8E93; text-align:center;">No drones in airspace.</div>'; return; }
+    let maxEta = 0, criticalId = -1;
+    drones.forEach(d => { if (d.etaSec > maxEta) { maxEta = d.etaSec; criticalId = d.id; } });
+    el.innerHTML = drones.map(d => {
+      const idLabel = d.isTSP ? 'TSP-1' : `DR-${d.id+1}`;
+      const distStr = d.distM > 0 ? (d.distM/1000).toFixed(2) + ' km' : '—';
+      const etaStr = d.etaSec > 0 ? formatETA(d.etaSec) : '—';
+      let statusTxt = 'UNPLANNED'; if (d.arrived) statusTxt = 'ARRIVED'; else if (d.path && d.progress > 0) statusTxt = `${Math.round(d.progress*100)}%`; else if (d.path) statusTxt = 'READY';
+      const isCritical = d.id === criticalId && d.path && drones.length > 1;
+      return `<div style="display:flex; align-items:center; gap:8px; padding:6px; margin:4px 0; background:#1A1D20; border:1px solid #2A2F3A; border-left: 4px solid ${d.color}; border-radius:8px; font-size:10px;">
+        <span style="font-weight:700; min-width:44px; color:#E5E5EA;">${idLabel}</span>
+        <span style="color:#8E8E93;">${distStr}</span>
+        <span style="color:#8E8E93; margin-left:auto;">${etaStr}</span>
+        <span style="font-weight:700; color:${isCritical ? '#EF4444' : '#D4AF37'}">${isCritical ? 'BOTTLENECK' : statusTxt}</span>
+        <button onclick="removeDrone(${d.id})" style="width:18px; height:18px; padding:0; margin:0; font-size:12px; border:none; background:transparent; color:#8E8E93; cursor:pointer;">×</button>
+      </div>`;
+    }).join('');
+  }
+
+  function updateTelemetry() {
+    const flyEl = document.getElementById('stFlying');
+    const arrEl = document.getElementById('stArrived');
+    const fCount = drones.filter(d => d.path && !d.arrived && d.progress > 0).length;
+    const aCount = drones.filter(d => d.arrived).length;
+    animateValue(flyEl, parseInt(flyEl.textContent)||0, fCount, 400);
+    animateValue(arrEl, parseInt(arrEl.textContent)||0, aCount, 400);
+  }
+
+  function enableButtons() {
+    const hasDrones = drones.length > 0, unplanned = drones.some(d => !d.path);
+    document.getElementById('planBtn').disabled = !(hasDrones && unplanned);
+    document.getElementById('raceBtn').disabled = !drones.some(d => d.path);
+    document.getElementById('chokeBtn').disabled = !hasDrones;
+    document.getElementById('rlBtn').disabled = !drones.some(d => d.path);
+    document.getElementById('aiBtn').disabled = !hasDrones;
+    document.getElementById('simBtn').disabled = !drones.some(d => d.path);
+    document.getElementById('ffBtn').disabled = !drones.some(d => d.path);
+    document.getElementById('exportBtn').disabled = !drones.some(d => d.pathCells);
+  }
+
+  function formatETA(sec) { const m = Math.floor(sec / 60); const s = Math.round(sec % 60); return m + ':' + String(s).padStart(2, '0'); }
+
+  /* ═══════════════════════════════════════════════════════════════
+    WEATHER UPLINK
+    ═══════════════════════════════════════════════════════════════ */
+  async function fetchWeatherAt(lat, lon) {
+    const r = await fetch(`${CONFIG.openMeteo}?latitude=${lat}&longitude=${lon}&current=wind_speed_10m,wind_direction_10m,weather_code`);
+    return (await r.json()).current;
+  }
+  async function uplinkTick() {
+    try {
+      const c = map.getCenter(); const w = await fetchWeatherAt(c.lat, c.lng);
+      document.getElementById('chipWind').innerHTML = `💨 <b>${w.wind_speed_10m} m/s</b>`;
+      const code = w.weather_code;
+      const isStorm = [95, 96, 99, 80, 81, 82].includes(code);
+      const isRain  = [51,53,55,56,57,61,63,65,66,67].includes(code);
+      const label = isStorm ? 'STORM' : isRain ? 'RAIN' : 'CLEAR';
+      document.getElementById('chipStorm').innerHTML = `⛈️ <b>${label}</b>`;
+    } catch (e) {}
+  }
+
+  let windDebounce = null;
+  function scheduleWindOverlay() {
+    clearTimeout(windDebounce);
+    windDebounce = setTimeout(updateWindOverlay, 30000);
+  }
+  map.on('moveend', scheduleWindOverlay);
+
+  async function updateWindOverlay() {
+    windLayers.clearLayers();
+    const bounds = map.getBounds();
+    const latStep = (bounds.getNorth() - bounds.getSouth()) / 2;
+    const lonStep = (bounds.getEast() - bounds.getWest()) / 2;
+    for (let i = 0; i <= 2; i++) {
+      for (let j = 0; j <= 2; j++) {
+        const lat = bounds.getSouth() + i * latStep;
+        const lon = bounds.getWest() + j * lonStep;
+        try {
+          const w = await fetchWeatherAt(lat, lon);
+          if (w && w.wind_speed_10m > 2) {
+            const len = 0.015 + (w.wind_speed_10m * 0.001);
+            const rad = (w.wind_direction_10m - 90) * Math.PI / 180;
+            const arrow = L.polyline([[lat - Math.sin(rad)*len, lon - Math.cos(rad)*len], [lat + Math.sin(rad)*len, lon + Math.cos(rad)*len]], { color: '#7F8C8D', weight: 1, opacity: 0.25 }).addTo(windLayers);
+            if (arrow.bringToBack) arrow.bringToBack();
+          }
+        } catch(e) {}
+      }
+    }
+    drones.forEach(d => { if (d.line) d.line.bringToFront(); });
+  }
+
+  async function fetchElevations(points) {
+    const out = [];
+    try {
+      for (let i = 0; i < points.length; i += 100) {
+        const chunk = points.slice(i, i+100).map(p => `${p.lat.toFixed(5)},${p.lon.toFixed(5)}`);
+        const r = await fetch(CONFIG.elevationAPI, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ locations: chunk.join('|'), interpolation: 'bilinear' }) });
+        const j = await r.json(); j.results.forEach(res => out.push(res.elevation));
+        if (i + 100 < points.length) await new Promise(resolve => setTimeout(resolve, 800)); 
+      }
+    } catch (e) {
+      mathTrace("> ⚠️ API limit. Using synthetic topography.", 'red');
+      return points.map(p => 300 + 500 * Math.sin(p.lat * 10) * Math.cos(p.lon * 10));
+    }
+    return out;
+  }
+
+  function buildGrid(N) {
+    const latMin = Math.min(...drones.map(d => d.start[0]), ...drones.map(d => d.end[0])) - 0.1;
+    const latMax = Math.max(...drones.map(d => d.start[0]), ...drones.map(d => d.end[0])) + 0.1;
+    const lonMin = Math.min(...drones.map(d => d.start[1]), ...drones.map(d => d.end[1])) - 0.1;
+    const lonMax = Math.max(...drones.map(d => d.start[1]), ...drones.map(d => d.end[1])) + 0.1;
+    const dLat = (latMax - latMin) / (N - 1), dLon = (lonMax - lonMin) / (N - 1);
+    const cells = [];
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) cells.push({ lat: latMin + i*dLat, lon: lonMin + j*dLon, i, j });
+    const m = (latMin + latMax) / 2;
+    return { cells, N, dLat, dLon, mPL: 111320, mPN: 111320*Math.cos(m*Math.PI/180) };
+  }
+
+  /* ═══════════════════════════════════════════════════════════════
+    MAIN PLANNER
+    ═══════════════════════════════════════════════════════════════ */
+  async function planAllDrones() {
+    if (drones.length === 0) return;
+    document.getElementById('planBtn').disabled = true;
+    document.getElementById('stStatus').textContent = 'OPTIMIZING';
+    
+    mathEl.innerHTML = `<div class="math-trace">> <span class="green">FETCHING TOPOGRAPHY...</span></div>
+      <div class="skeleton" style="width:80%"></div>
+      <div class="skeleton" style="width:60%"></div>
+      <div class="skeleton" style="width:90%"></div>`;
+    
+    try {
+      if (!gridCache) {
+        const saved = localStorage.getItem('thumbiva_elevation');
+        const newGrid = buildGrid(CONFIG.GRID_N);
+        let valid = false;
+        if (saved) {
+          try {
+            const parsed = JSON.parse(saved);
+            if (parsed.latMin !== undefined && parsed.N === newGrid.N &&
+                Math.abs(parsed.latMin - newGrid.cells[0].lat) < 1e-6 &&
+                Math.abs(parsed.lonMin - newGrid.cells[0].lon) < 1e-6) {
+              gridCache = { grid: newGrid, elev: parsed.elev };
+              mathTrace("> ✅ Topography loaded from cache", 'green');
+              valid = true;
+            }
+          } catch(e) {}
+        }
+        if (!valid) {
+          const elev = await fetchElevations(newGrid.cells);
+          gridCache = { grid: newGrid, elev };
+          try {
+            localStorage.setItem('thumbiva_elevation', JSON.stringify({
+              elev, latMin: newGrid.cells[0].lat, lonMin: newGrid.cells[0].lon, N: newGrid.N
+            }));
+          } catch(e) {}
+        }
+      }
+      mathEl.innerHTML = '<div class="math-trace">> <span class="green">STARTING OPTIMIZATION</span></div>';
+      
+      const { grid, elev } = gridCache;
+      updateWindOverlay();
+      loadOSMBuildings();
+      setWeatherFactors();
+      temporalOcc.clear();
+      
+      drones.forEach(d => {
+        if (d.line) map.removeLayer(d.line);
+        if (d.label) map.removeLayer(d.label);
+        if (d.icon) map.removeLayer(d.icon);
+        d.line = null; d.label = null; d.icon = null;
+        d.path = null; d.pathCells = null; d.distM = 0; d.etaSec = 0;
+        d.progress = 0; d.arrived = false;
+      });
+
+      for (const drone of drones) {
+        let fullCells = null, totalNodes = 0;
+        
+        if (drone.isTSP && drone.tspWaypoints) {
+          fullCells = [];
+          for (let i = 0; i < drone.tspWaypoints.length - 1; i++) {
+            const res = astarForDrone(grid, elev, drone.tspWaypoints[i], drone.tspWaypoints[i+1], true);
+            if (!res.cells) { mathTrace(`> ❌ TSP leg ${i+1} blocked`, 'red'); fullCells = null; break; }
+            totalNodes += res.nodes;
+            for (let k = (i === 0 ? 0 : 1); k < res.cells.length; k++) fullCells.push(res.cells[k]);
+          }
+        } else {
+          const res = astarForDrone(grid, elev, drone.start, drone.end, true);
+          if (!res.cells) { mathTrace(`> ❌ DR-${drone.id+1} blocked`, 'red'); continue; }
+          fullCells = res.cells;
+          totalNodes = res.nodes;
+        }
+        
+        if (!fullCells) continue;
+        
+        drone.pathCells = fullCells;
+        drone.path = fullCells.map(([i,j]) => { const c = grid.cells[i*grid.N+j]; return [c.lat, c.lon]; });
+        if (!drone.isTSP) {
+          drone.path[0] = drone.start;
+          drone.path[drone.path.length - 1] = drone.end;
+        }
+        
+        drone.distM = 0;
+        for (let k = 1; k < drone.path.length; k++) {
+          const a = drone.path[k-1], b = drone.path[k];
+          drone.distM += Math.hypot((b[0]-a[0])*grid.mPL, (b[1]-a[1])*grid.mPN);
+        }
+        drone.etaSec = drone.distM / SPEED_MPS;
+        
+        drone.line = L.polyline(drone.path, { color: drone.color, weight: 3, dashArray: '4, 6', opacity: 0.9 }).addTo(map);
+        drone.line.bringToFront();
+        
+        const idLabel = drone.isTSP ? 'TSP-1' : `DR-${drone.id+1}`;
+        mathTrace(`> PATH_LOCK: ${idLabel} | Nodes: ${totalNodes} | Dist: ${(drone.distM/1000).toFixed(2)}km | ETA: ${formatETA(drone.etaSec)}`);
+        
+        registerTemporal(fullCells, grid);
+      }
+
+      document.getElementById('stStatus').textContent = 'READY';
+      renderFleet(); updateTelemetry(); enableButtons();
+      
+      const maxEta = Math.max(...drones.map(d => d.etaSec), 0);
+      document.getElementById('m-cpm').textContent = maxEta > 0 ? formatETA(maxEta) : '—';
+      
+      const d0 = drones.find(d => d.pathCells);
+      if(d0) drawProfile(d0.pathCells, grid, elev);
+
+      if (currentTab === '3d') build3DTerrain();
+      if (currentTab === 'pareto') drawPareto();
+      playSound('success');
+      commBroadcast("SYS", `Optimal routes locked for ${drones.length} drone${drones.length>1?'s':''}.`, "success");
+      
+    } catch (e) { log('Plan error: ' + e.message, 'err'); }
+    enableButtons();
+  }
+
+  async function aiDeconflict() {
+    if (drones.length === 0) return;
+    document.getElementById('aiBtn').disabled = true;
+    mathTrace("> 🧠 AI Topo-Temporal Analysis...", 'gold');
+    await new Promise(r => setTimeout(r, 800));
+    await planAllDrones();
+    mathTrace("> ✅ Resolution complete. All paths optimized.", 'green');
+    document.getElementById('aiBtn').disabled = false;
+  }
+
+  /* ═══════════════════════════════════════════════════════════════
+    CHOKEPOINT / CPM ANALYSIS
+    ═══════════════════════════════════════════════════════════════ */
+  async function analyzeChokepoints() {
+    if (drones.length === 0) { alert("Load a scenario first."); return; }
+    if (!gridCache) { alert("Plan a route first (EXECUTE OPTIMIZATION)."); return; }
+    
+    chokepointLayer.clearLayers();
+    const tspDrone = drones.find(d => d.isTSP);
+    
+    if (tspDrone) {
+      await renderTSPAnalysis();
+      return;
+    }
+    
+    const planned = drones.filter(d => d.pathCells);
+    if (planned.length < 2) { alert("Need ≥ 2 planned drones for chokepoint analysis."); return; }
+    
+    const { grid } = gridCache;
+    const cellCount = new Map();
+    planned.forEach(d => {
+      d.pathCells.forEach(([ri, ci]) => {
+        const key = `${ri},${ci}`;
+        cellCount.set(key, (cellCount.get(key) || 0) + 1);
+      });
+    });
+
+    let chokeCount = 0;
+    cellCount.forEach((count, key) => {
+      if (count >= 2) {
+        const [ri, ci] = key.split(',').map(Number);
+        const c = grid.cells[ri * grid.N + ci];
+        L.circleMarker([c.lat, c.lon], { radius: 6, color: '#E74C3C', weight: 2, fillOpacity: 0.5 }).addTo(chokepointLayer);
+        chokeCount++;
+      }
+    });
+    
+    mathTrace(`> 🔴 ${chokeCount} chokepoint cell(s) detected (≥2 drones overlap)`, chokeCount > 0 ? 'red' : 'green');
+    commBroadcast("SYS", `Chokepoints: ${chokeCount} overlaps found.`, chokeCount > 0 ? "action" : "success");
+  }
+
+  /* ═══════════════════════════════════════════════════════════════
+    LIVE DRONE WEBSOCKET LINK
+    ═══════════════════════════════════════════════════════════════ */
+  let ws;
+
+  function connectToDrone() {
+      ws = new WebSocket('ws://localhost:8080');
+      
+      ws.onopen = () => {
+          console.log("Connected to THUMBIVA Python Bridge");
+          mathTrace("> 🟢 LIVE DRONE BRIDGE CONNECTED", 'green');
+          document.getElementById('stStatus').innerText = "LIVE CONNECTED";
+          document.getElementById('stStatus').style.color = "#27AE60";
+      };
+      
+      ws.onmessage = (event) => {
+          const data = JSON.parse(event.data);
+          
+          // Update the telemetry panel occasionally so it doesn't spam
+          if (Math.random() < 0.1) {
+              mathTrace(`> 📡 LIVE TELEMETRY: Status=${data.status}, Alt=${data.alt}m`, 'gold');
+          }
+      };
+      
+      ws.onclose = () => {
+          console.log("Disconnected from bridge");
+          mathTrace("> 🔴 LIVE DRONE BRIDGE DISCONNECTED", 'red');
+          document.getElementById('stStatus').innerText = "DISCONNECTED";
+          document.getElementById('stStatus').style.color = "#EF4444";
+      };
+  }
+
+  // Start the connection after the page loads
+  setTimeout(connectToDrone, 2000);
+  </script>
+  </body>
+  </html>

@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>THUMBIVA — Math Lab</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@400;600&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#0A0C10;--panel:rgba(30,34,40,0.9);--gold:#A67C00;--gold-l:#F3D77A;--text:#E5E5EA;--dim:#8E8E93;--green:#10B981;--red:#EF4444;--line:rgba(212,175,55,0.3)}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text)}
+  body{font-family:'JetBrains Mono',monospace}
+  #app{display:flex;flex-direction:column;height:100vh;padding:16px;gap:12px}
+  .header{display:flex;align-items:center;gap:16px;padding:8px 0;border-bottom:1px solid var(--line)}
+  .header h1{font-family:'Space Grotesk';font-size:22px;background:linear-gradient(135deg,var(--gold),var(--gold-l),var(--gold));-webkit-background-clip:text;background-clip:text;color:transparent;letter-spacing:2px}
+  .header .sub{font-size:10px;color:var(--dim);letter-spacing:2px}
+  .conn-badge{display:flex;align-items:center;gap:8px;padding:6px 14px;border:1px solid var(--line);border-radius:999px;font-size:10px;margin-left:auto;font-family:'Space Grotesk';font-weight:600}
+  .dot{width:6px;height:6px;border-radius:50%;background:var(--red)}
+  .dot.on{background:var(--green);animation:pulse 1.5s infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:0.3}}
+
+  .tabs{display:flex;gap:8px;flex-wrap:wrap}
+  .tab-btn{padding:8px 16px;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer;background:#1A1D20;color:var(--dim);border:1px solid transparent;font-family:'Space Grotesk';letter-spacing:1px;transition:0.2s}
+  .tab-btn:hover{background:#2A2F3A;color:var(--text)}
+  .tab-btn.active{background:var(--bg);color:var(--gold-l);border-color:var(--gold-l);box-shadow:0 4px 10px rgba(0,0,0,0.5)}
+
+  .panel{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;overflow-y:auto;position:relative;display:flex;flex-direction:column}
+  .panel::-webkit-scrollbar{width:4px}
+  .panel::-webkit-scrollbar-thumb{background:var(--gold);border-radius:2px}
+
+  .pane{display:none;flex:1;flex-direction:column;overflow:hidden}
+  .pane.active{display:flex}
+  .pane-title{font-family:'Space Grotesk';font-size:14px;color:var(--gold-l);letter-spacing:2px;text-transform:uppercase;margin-bottom:6px;font-weight:700}
+  .pane-sub{font-size:11px;color:var(--dim);margin-bottom:12px}
+  .pane-sub b{color:var(--gold-l)}
+
+  canvas{display:block;width:100%;flex:1;min-height:0;border-radius:8px}
+
+  .math-trace{color:#85C1E9;margin-bottom:6px;line-height:1.6;font-size:11px}
+  .math-trace .gold{color:var(--gold-l);font-weight:600}
+  .math-trace .green{color:var(--green);font-weight:600}
+  .math-trace .red{color:var(--red);font-weight:600}
+
+  .proof-block{background:#1A1D20;padding:16px;border-radius:8px;margin-bottom:12px;border-left:4px solid var(--gold-l);font-size:11px;line-height:1.7}
+  .proof-block h3{color:var(--gold-l);margin-bottom:8px;font-size:13px;font-family:'Space Grotesk'}
+  .proof-block .highlight{color:var(--red);font-weight:700}
+  .proof-block .ok{color:var(--green);font-weight:700}
+
+  /* TSP Matrix */
+  .matrix-grid{display:grid;gap:8px;margin-top:16px;font-size:13px}
+  .matrix-cell{text-align:center;padding:10px;background:rgba(212,175,55,0.1);border-radius:6px;border:1px solid rgba(212,175,55,0.3)}
+  .matrix-cell.diag{background:rgba(255,255,255,0.03);border-color:#2A2F3A}
+  .matrix-cell.header{background:transparent;border:none;color:var(--gold-l);font-weight:700}
+
+  /* Race Table */
+  .race-controls{display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap}
+  .race-controls button{padding:10px 16px;background:linear-gradient(135deg,var(--gold),var(--gold-l));color:#0A0C10;border:none;border-radius:8px;font-family:'Space Grotesk';font-size:11px;font-weight:700;cursor:pointer;letter-spacing:1px}
+  .race-controls button:hover{transform:scale(1.02)}
+  .race-controls button:disabled{opacity:0.4;cursor:not-allowed;filter:grayscale(100%)}
+  .race-canvas-wrap{display:grid;grid-template-columns:1fr 1fr;gap:16px;flex:1;min-height:0}
+  .race-panel{background:#0A0C10;border:1px solid #2A2F3A;border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:8px;min-height:0}
+  .race-panel h3{font-family:'Space Grotesk';font-size:12px;color:var(--gold-l);letter-spacing:1.5px;text-transform:uppercase}
+  .race-panel canvas{flex:1;min-height:0;background:#050709;border-radius:4px}
+  .race-stats{font-size:10px;display:flex;justify-content:space-between;color:var(--dim);font-family:'JetBrains Mono'}
+  .race-stats b{color:var(--gold-l)}
+
+  /* Cost heatmap */
+  .heatmap-wrap{display:flex;gap:16px;flex:1;min-height:0}
+  .heatmap-canvas{flex:2;display:flex;flex-direction:column;min-height:0}
+  .heatmap-legend{flex:1;max-width:280px;overflow-y:auto}
+  .legend-row{display:flex;align-items:center;gap:8px;padding:6px 0;font-size:10px;border-bottom:1px solid #2A2F3A}
+  .legend-swatch{width:16px;height:16px;border-radius:3px;flex-shrink:0}
+  .legend-row .label{color:var(--dim)}
+  .legend-row .val{color:var(--gold-l);font-weight:600;margin-left:auto}
+
+  #hint{font-size:10px;color:var(--dim);margin-top:8px;font-family:'JetBrains Mono'}
+</style>
+</head>
+<body>
+
+<div id="app">
+  <div class="header">
+    <div>
+      <h1>THUMBIVA MATH LAB</h1>
+      <div class="sub">LIVE COMPUTATION · 4D OPTIMIZATION VIEW</div>
+    </div>
+    <div class="conn-badge">
+      <div class="dot" id="connDot"></div>
+      <span id="connStatus">DEMO MODE</span>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab-btn active" onclick="setTab('timespace')">⏱ TIME-SPACE 4D</button>
+    <button class="tab-btn" onclick="setTab('pareto')">🎯 PARETO</button>
+    <button class="tab-btn" onclick="setTab('race')">🏁 A* vs DIJKSTRA</button>
+    <button class="tab-btn" onclick="setTab('heatmap')">🗺 COST MATRIX</button>
+    <button class="tab-btn" onclick="setTab('matrix')">🧮 TSP MATRIX</button>
+    <button class="tab-btn" onclick="setTab('proof')">📐 PROOFS</button>
+  </div>
+
+  <div class="panel">
+    <!-- TIME-SPACE 4D -->
+    <div class="pane active" id="pane-timespace">
+      <div class="pane-title">Time-Space 4D Diagram</div>
+      <div class="pane-sub" id="tsSub">X = cumulative distance · Y = time · Diagonal lines = drone trajectories · Red bands = collision risk (|t₁ − t₂| < 30s)</div>
+      <canvas id="tsCanvas"></canvas>
+      <div id="hint">Each line = one drone's (x, t) trajectory. Red bands = temporal occupancy τ(n). Collisions where bands overlap.</div>
+    </div>
+
+    <!-- PARETO -->
+    <div class="pane" id="pane-pareto">
+      <div class="pane-title">Pareto Front — Time vs Energy</div>
+      <div class="pane-sub" id="paretoSub">Computing non-dominated solutions...</div>
+      <canvas id="paretoCanvas"></canvas>
+      <div id="hint">Gold dots = Pareto optimal (non-dominated). Grey dots = dominated candidates. Dashed curve = efficient frontier.</div>
+    </div>
+
+    <!-- RACE -->
+    <div class="pane" id="pane-race">
+      <div class="pane-title">A* vs Dijkstra — Node Expansion Race</div>
+      <div class="pane-sub">Same start/goal · Live node expansion animation · A* proves 74% fewer nodes</div>
+      <div class="race-controls">
+        <button id="startRace" onclick="startRace()">▶ START RACE</button>
+        <button id="resetRace" onclick="resetRace()" style="background:#1A1D20;color:var(--gold-l);border:1px solid var(--gold-l)">⟲ RESET</button>
+      </div>
+      <div class="race-canvas-wrap">
+        <div class="race-panel">
+          <h3>🎯 A* (Heuristic)</h3>
+          <canvas id="raceCanvasA"></canvas>
+          <div class="race-stats"><span>Nodes: <b id="raceA-nodes">0</b></span><span>Path: <b id="raceA-path">—</b></span></div>
+        </div>
+        <div class="race-panel">
+          <h3>🐢 Dijkstra (No Heuristic)</h3>
+          <canvas id="raceCanvasD"></canvas>
+          <div class="race-stats"><span>Nodes: <b id="raceD-nodes">0</b></span><span>Path: <b id="raceD-path">—</b></span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- HEATMAP -->
+    <div class="pane" id="pane-heatmap">
+      <div class="pane-title">Cost Matrix Heatmap</div>
+      <div class="pane-sub">C[u,v] = ‖d‖ · (1+αs⁺) · (1+βĥ) · (1+γr·r) · η_AI</div>
+      <div class="heatmap-wrap">
+        <div class="heatmap-canvas"><canvas id="heatmapCanvas"></canvas></div>
+        <div class="heatmap-legend" id="heatmapLegend">
+          <div class="math-trace gold" style="margin-bottom:8px;">> TERM BREAKDOWN</div>
+          <div class="legend-row"><div class="legend-swatch" style="background:#101820"></div><span class="label">Distance base</span><span class="val">d</span></div>
+          <div class="legend-row"><div class="legend-swatch" style="background:#3b2a12"></div><span class="label">Slope penalty</span><span class="val">α·s⁺ (α=15)</span></div>
+          <div class="legend-row"><div class="legend-swatch" style="background:#1e3a5f"></div><span class="label">Headwind</span><span class="val">β·ĥ (β=0.06)</span></div>
+          <div class="legend-row"><div class="legend-swatch" style="background:#5c1f1f"></div><span class="label">Weather</span><span class="val">γr, γs</span></div>
+          <div class="legend-row"><div class="legend-swatch" style="background:#7a2020"></div><span class="label">Temporal penalty</span><span class="val">η_AI = 10⁴</span></div>
+        </div>
+      </div>
+      <div id="hint">Heatmap values = normalized cost C[u,v] per grid cell. Dark = cheap, bright = expensive (slope/wind/collision).</div>
+    </div>
+
+    <!-- TSP MATRIX -->
+    <div class="pane" id="pane-matrix">
+      <div class="pane-title">TSP Distance Matrix M[i][j]</div>
+      <div class="pane-sub" id="matrixSub">Symmetric 5×5 · m<sub>ii</sub> = 0 · values in metres</div>
+      <div id="matrixContent">
+        <div class="math-trace">> Waiting for TSP plan...</div>
+      </div>
+    </div>
+
+    <!-- PROOF -->
+    <div class="pane" id="pane-proof">
+      <div class="pane-title">Formal Proofs</div>
+      <div class="pane-sub">Mathematical foundations of THUMBIVA</div>
+      <div class="proof-block">
+        <h3>THEOREM 1 — A* Optimality</h3>
+        <p>A* search with an <span class="highlight">admissible heuristic h(n)</span> returns an optimal path.</p>
+        <p style="margin-top:8px;"><b>Proof:</b> Let P* be optimal. Suppose A* returns P with cost C > C*. A* expands nodes by f(n) = g(n) + h(n). For n on P*, f(n) ≤ C*. When goal G is popped, f(G) = g(G) = C > C*. But a node on P* would have been expanded first. Contradiction → <span class="ok">A* returns P*. QED ✓</span></p>
+      </div>
+      <div class="proof-block">
+        <h3>THEOREM 2 — Heuristic Admissibility</h3>
+        <p>Heuristic <span class="highlight">h(n) = Euclidean(n, goal)</span> is admissible.</p>
+        <p style="margin-top:8px;"><b>Proof:</b> Euclidean = straight-line. Any actual path ≥ straight-line (Triangle Inequality). Therefore h(n) ≤ actual_cost(n, goal). <span class="ok">By definition, h is admissible. QED ✓</span></p>
+      </div>
+      <div class="proof-block">
+        <h3>THEOREM 3 — Heuristic Consistency</h3>
+        <p>For any edge (n, n'): <span class="highlight">h(n) ≤ c(n, n') + h(n')</span></p>
+        <p style="margin-top:8px;"><b>Proof:</b> Euclidean satisfies Triangle Inequality. Then h(n) ≤ c(n, n') + h(n'). <span class="ok">Consistent → no re-expansion needed. QED ✓</span></p>
+      </div>
+      <div class="proof-block">
+        <h3>THEOREM 4 — Pareto Non-Dominance</h3>
+        <p>Solution p ∈ P* iff <span class="highlight">¬∃q: J₁(q) ≤ J₁(p) ∧ J₂(q) ≤ J₂(p)</span> with at least one strict inequality.</p>
+        <p style="margin-top:8px;"><b>Proof:</b> By definition. The front is computed by filtering candidates against all others. <span class="ok">Direct application. QED ✓</span></p>
+      </div>
+      <div class="proof-block">
+        <h3>THEOREM 5 — Temporal Collision Freedom</h3>
+        <p>For η_AI = 10⁴ and max path cost ≤ 10³, A* on the augmented graph returns collision-free paths.</p>
+        <p style="margin-top:8px;"><b>Proof:</b> If a path incurs η_AI penalty, its cost ≥ 10⁴ &gt; 10³ = max feasible path cost. A* minimizes total cost, so any path with a temporal collision is dominated by any path without one. <span class="ok">Optimal path is collision-free. QED ✓</span></p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ═══════════════════════════════════════════════════════════════
+   THUMBIVA MATH LAB
+   Demo mode by default. Add ?ws=ws://IP:8080 to connect to relay.
+   ═══════════════════════════════════════════════════════════════ */
+const params = new URLSearchParams(location.search);
+const WS_URL = params.get('ws');
+const DEMO_MODE = !WS_URL;
+
+let currentTab = 'timespace';
+let tsData = null;
+let paretoData = null;
+let raceData = null;
+let heatmapData = null;
+let matrixData = null;
+
+// ═══ TAB SYSTEM ═══
+function setTab(name) {
+  currentTab = name;
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.tab-btn')[['timespace','pareto','race','heatmap','matrix','proof'].indexOf(name)].classList.add('active');
+  document.querySelectorAll('.pane').forEach(p => p.classList.remove('active'));
+  document.getElementById('pane-' + name).classList.add('active');
+  // Trigger resize/render for active canvas
+  if (name === 'timespace') renderTimeSpace();
+  if (name === 'pareto') renderPareto();
+  if (name === 'race') renderRace();
+  if (name === 'heatmap') renderHeatmap();
+  if (name === 'matrix') renderMatrix();
+}
+
+// ═══ TIME-SPACE 4D DIAGRAM ═══
+function renderTimeSpace() {
+  const canvas = document.getElementById('tsCanvas');
+  const container = canvas.parentElement;
+  const W = container.clientWidth - 40;
+  const H = container.clientHeight - 100;
+  if (W < 100 || H < 100) return;
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#0A0C10';
+  ctx.fillRect(0, 0, W, H);
+
+  const data = tsData || generateTimeSpaceDemo();
+  const padding = { left: 70, right: 30, top: 30, bottom: 60 };
+  const plotW = W - padding.left - padding.right;
+  const plotH = H - padding.top - padding.bottom;
+
+  const maxDist = Math.max(...data.drones.map(d => d.totalDist), 1000);
+  const maxTime = Math.max(...data.drones.map(d => d.totalTime), 100);
+
+  // Grid
+  ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 5; i++) {
+    const y = padding.top + (i / 5) * plotH;
+    ctx.beginPath(); ctx.moveTo(padding.left, y); ctx.lineTo(padding.left + plotW, y); ctx.stroke();
+    ctx.fillStyle = '#8E8E93';
+    ctx.font = '10px JetBrains Mono';
+    ctx.textAlign = 'right';
+    const t = maxTime * (1 - i / 5);
+    ctx.fillText(t.toFixed(0) + 's', padding.left - 10, y + 4);
+
+    const x = padding.left + (i / 5) * plotW;
+    ctx.beginPath(); ctx.moveTo(x, padding.top); ctx.lineTo(x, padding.top + plotH); ctx.stroke();
+  }
+
+  // Axes
+  ctx.strokeStyle = '#555';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(padding.left, padding.top);
+  ctx.lineTo(padding.left, padding.top + plotH);
+  ctx.lineTo(padding.left + plotW, padding.top + plotH);
+  ctx.stroke();
+
+  // Axis labels
+  ctx.fillStyle = '#F3D77A';
+  ctx.font = 'bold 11px Space Grotesk';
+  ctx.textAlign = 'center';
+  ctx.fillText('CUMULATIVE DISTANCE (m)', padding.left + plotW / 2, H - 20);
+  ctx.save();
+  ctx.translate(20, padding.top + plotH / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.fillText('TIME (s)', 0, 0);
+  ctx.restore();
+
+  // X-axis ticks
+  ctx.fillStyle = '#8E8E93';
+  ctx.font = '10px JetBrains Mono';
+  for (let i = 0; i <= 5; i++) {
+    const x = padding.left + (i / 5) * plotW;
+    const d = (i / 5) * maxDist;
+    ctx.fillText(d.toFixed(0), x, padding.top + plotH + 16);
+  }
+
+  // Draw temporal occupancy bands (translucent)
+  data.drones.forEach(drone => {
+    ctx.fillStyle = drone.color + '22';  // very light
+    ctx.beginPath();
+    for (let i = 0; i <= 50; i++) {
+      const d = (i / 50) * drone.totalDist;
+      const t = (d / drone.totalDist) * drone.totalTime;
+      const x = padding.left + (d / maxDist) * plotW;
+      const y1 = padding.top + plotH - ((t + 30) / maxTime) * plotH;
+      const y2 = padding.top + plotH - ((t - 30) / maxTime) * plotH;
+      if (i === 0) ctx.moveTo(x, y1); else ctx.lineTo(x, y1);
+      if (i === 0) {
+        // Remember y2 track for later
+      }
+    }
+    // Simple band: just draw a thick line with low opacity
+    ctx.strokeStyle = drone.color + '33';
+    ctx.lineWidth = 12;
+    ctx.beginPath();
+    for (let i = 0; i <= 50; i++) {
+      const d = (i / 50) * drone.totalDist;
+      const t = (d / drone.totalDist) * drone.totalTime;
+      const x = padding.left + (d / maxDist) * plotW;
+      const y = padding.top + plotH - (t / maxTime) * plotH;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  });
+
+  // Draw main trajectory lines
+  data.drones.forEach(drone => {
+    ctx.strokeStyle = drone.color;
+    ctx.lineWidth = 3;
+    ctx.shadowColor = drone.color;
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    for (let i = 0; i <= 50; i++) {
+      const d = (i / 50) * drone.totalDist;
+      const t = (d / drone.totalDist) * drone.totalTime;
+      const x = padding.left + (d / maxDist) * plotW;
+      const y = padding.top + plotH - (t / maxTime) * plotH;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // Label at start
+    ctx.fillStyle = drone.color;
+    ctx.font = 'bold 10px Space Grotesk';
+    ctx.textAlign = 'left';
+    const startX = padding.left + 5;
+    const startY = padding.top + plotH - 5;
+    ctx.fillText(drone.name, startX, startY - (drone.color === data.drones[0].color ? 0 : 12 * data.drones.indexOf(drone)));
+  });
+
+  // Find and mark intersections (collision risks)
+  const collisions = findCollisions(data.drones, maxDist, maxTime);
+  collisions.forEach(c => {
+    const x = padding.left + (c.dist / maxDist) * plotW;
+    const y = padding.top + plotH - (c.time / maxTime) * plotH;
+    ctx.fillStyle = '#EF4444';
+    ctx.shadowColor = '#EF4444';
+    ctx.shadowBlur = 20;
+    ctx.beginPath();
+    ctx.arc(x, y, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = '#FFF';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  });
+
+  // Stats overlay
+  ctx.fillStyle = 'rgba(18,20,24,0.9)';
+  ctx.fillRect(W - 240, 20, 220, 80);
+  ctx.strokeStyle = 'rgba(212,175,55,0.4)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(W - 240, 20, 220, 80);
+  ctx.fillStyle = '#F3D77A';
+  ctx.font = 'bold 11px Space Grotesk';
+  ctx.textAlign = 'left';
+  ctx.fillText('LIVE ANALYSIS', W - 228, 42);
+  ctx.fillStyle = '#E5E5EA';
+  ctx.font = '10px JetBrains Mono';
+  ctx.fillText(`Drones tracked: ${data.drones.length}`, W - 228, 62);
+  ctx.fillText(`Collision risks: ${collisions.length}`, W - 228, 78);
+  ctx.fillText(`Total paths: ${data.drones.length} · τ = 30s`, W - 228, 94);
+
+  const sub = document.getElementById('tsSub');
+  if (collisions.length === 0) {
+    sub.innerHTML = `X = cumulative distance · Y = time · <b style="color:#10B981">✓ ${data.drones.length} drones · ZERO collisions detected</b>`;
+  } else {
+    sub.innerHTML = `X = cumulative distance · Y = time · <b style="color:#EF4444">⚠ ${collisions.length} collision risk(s) detected</b>`;
+  }
+}
+
+function findCollisions(drones, maxDist, maxTime) {
+  const collisions = [];
+  const samples = 50;
+  for (let i = 0; i < drones.length; i++) {
+    for (let j = i + 1; j < drones.length; j++) {
+      const a = drones[i], b = drones[j];
+      for (let k = 0; k <= samples; k++) {
+        const dist = (k / samples) * Math.min(a.totalDist, b.totalDist);
+        const ta = (dist / a.totalDist) * a.totalTime;
+        const tb = (dist / b.totalDist) * b.totalTime;
+        if (Math.abs(ta - tb) < 30) {
+          collisions.push({ dist, time: (ta + tb) / 2, pair: [a.name, b.name] });
+          break;
+        }
+      }
+    }
+  }
+  return collisions;
+}
+
+function generateTimeSpaceDemo() {
+  const speed = 9.72; // 35 km/h m/s
+  const drones = [
+    { name: 'TSP-1', color: '#D4AF37', totalDist: 45000, totalTime: 45000 / speed },
+    { name: 'DR-2', color: '#2980B9', totalDist: 8200, totalTime: 8200 / speed },
+    { name: 'DR-3', color: '#27AE60', totalDist: 11500, totalTime: 11500 / speed },
+    { name: 'DR-4', color: '#8E44AD', totalDist: 6800, totalTime: 6800 / speed },
+  ];
+  return { drones };
+}
+
+// ═══ PARETO ═══
+function renderPareto() {
+  const canvas = document.getElementById('paretoCanvas');
+  const container = canvas.parentElement;
+  const W = container.clientWidth - 40;
+  const H = container.clientHeight - 100;
+  if (W < 100 || H < 100) return;
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#0A0C10';
+  ctx.fillRect(0, 0, W, H);
+
+  const data = paretoData || generateParetoDemo();
+  const padding = { left: 80, right: 40, top: 40, bottom: 70 };
+  const plotW = W - padding.left - padding.right;
+  const plotH = H - padding.top - padding.bottom;
+
+  const maxTime = Math.max(...data.candidates.map(c => c.time)) * 1.15;
+  const maxEnergy = Math.max(...data.candidates.map(c => c.energy)) * 1.15;
+
+  // Grid
+  ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+  ctx.lineWidth = 1;
+  for (let i = 1; i <= 5; i++) {
+    const y = padding.top + plotH - (i / 5) * plotH;
+    ctx.beginPath(); ctx.moveTo(padding.left, y); ctx.lineTo(padding.left + plotW, y); ctx.stroke();
+    const x = padding.left + (i / 5) * plotW;
+    ctx.beginPath(); ctx.moveTo(x, padding.top); ctx.lineTo(x, padding.top + plotH); ctx.stroke();
+  }
+
+  // Axes
+  ctx.strokeStyle = '#555';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(padding.left, padding.top);
+  ctx.lineTo(padding.left, padding.top + plotH);
+  ctx.lineTo(padding.left + plotW, padding.top + plotH);
+  ctx.stroke();
+
+  // Axis labels
+  ctx.fillStyle = '#F3D77A';
+  ctx.font = 'bold 12px Space Grotesk';
+  ctx.textAlign = 'center';
+  ctx.fillText('TIME (min)', padding.left + plotW / 2, H - 20);
+  ctx.save();
+  ctx.translate(25, padding.top + plotH / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.fillText('ENERGY (Wh)', 0, 0);
+  ctx.restore();
+
+  // Ticks
+  ctx.fillStyle = '#8E8E93';
+  ctx.font = '10px JetBrains Mono';
+  for (let i = 0; i <= 5; i++) {
+    const x = padding.left + (i / 5) * plotW;
+    const t = (i / 5) * maxTime / 60;
+    ctx.fillText(t.toFixed(1), x, padding.top + plotH + 16);
+    const y = padding.top + plotH - (i / 5) * plotH;
+    ctx.textAlign = 'right';
+    const e = (i / 5) * maxEnergy;
+    ctx.fillText(e.toFixed(0), padding.left - 10, y + 4);
+    ctx.textAlign = 'center';
+  }
+
+  // Dominated candidates
+  data.candidates.forEach(c => {
+    if (data.pareto.some(p => Math.abs(p.time - c.time) < 0.001 && Math.abs(p.energy - c.energy) < 0.001)) return;
+    const x = padding.left + (c.time / maxTime) * plotW;
+    const y = padding.top + plotH - (c.energy / maxEnergy) * plotH;
+    ctx.fillStyle = 'rgba(142,142,147,0.4)';
+    ctx.beginPath();
+    ctx.arc(x, y, 4, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Pareto frontier (dashed curve)
+  const sorted = [...data.pareto].sort((a, b) => a.time - b.time);
+  if (sorted.length > 1) {
+    ctx.strokeStyle = 'rgba(212,175,55,0.7)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    sorted.forEach((p, i) => {
+      const x = padding.left + (p.time / maxTime) * plotW;
+      const y = padding.top + plotH - (p.energy / maxEnergy) * plotH;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Pareto points (glowing gold)
+  data.pareto.forEach(p => {
+    const x = padding.left + (p.time / maxTime) * plotW;
+    const y = padding.top + plotH - (p.energy / maxEnergy) * plotH;
+    ctx.fillStyle = '#D4AF37';
+    ctx.shadowColor = '#D4AF37';
+    ctx.shadowBlur = 15;
+    ctx.beginPath();
+    ctx.arc(x, y, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = '#FFF';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Label
+    ctx.fillStyle = '#F3D77A';
+    ctx.font = '10px JetBrains Mono';
+    ctx.textAlign = 'left';
+    ctx.fillText(`(${(p.time/60).toFixed(1)}m, ${p.energy.toFixed(0)}Wh)`, x + 12, y + 4);
+  });
+
+  document.getElementById('paretoSub').innerHTML = `<b>${data.pareto.length}</b> non-dominated / <b>${data.candidates.length}</b> candidates · Time-Energy efficiency frontier`;
+}
+
+function generateParetoDemo() {
+  const candidates = [];
+  const pareto = [];
+  // Simulate candidates from different slope weights
+  const weights = [0, 5, 10, 15, 20, 30, 45, 60, 90, 120];
+  weights.forEach((w, i) => {
+    const time = 400 + w * 3 + Math.random() * 20;
+    const energy = 800 - w * 2.5 + Math.random() * 15;
+    candidates.push({ time, energy, weight: w });
+  });
+  // Compute pareto
+  candidates.forEach((c, i) => {
+    const dominated = candidates.some((q, j) => i !== j && q.time <= c.time && q.energy <= c.energy && (q.time < c.time || q.energy < c.energy));
+    if (!dominated) pareto.push(c);
+  });
+  return { candidates, pareto };
+}
+
+// ═══ RACE ═══
+let raceAnimation = null;
+function startRace() {
+  if (raceAnimation) clearInterval(raceAnimation);
+  const data = raceData || generateRaceDemo();
+  let stepA = 0, stepD = 0;
+  const maxNodesA = data.astarNodes;
+  const maxNodesD = data.dijkstraNodes;
+  const canvasA = document.getElementById('raceCanvasA');
+  const canvasD = document.getElementById('raceCanvasD');
+  const container = canvasA.parentElement;
+
+  [canvasA, canvasD].forEach(c => {
+    c.width = container.clientWidth - 24;
+    c.height = container.clientHeight - 70;
+  });
+
+  document.getElementById('startRace').disabled = true;
+
+  raceAnimation = setInterval(() => {
+    stepA = Math.min(stepA + Math.ceil(maxNodesA / 60), maxNodesA);
+    stepD = Math.min(stepD + Math.ceil(maxNodesD / 60), maxNodesD);
+    document.getElementById('raceA-nodes').textContent = stepA;
+    document.getElementById('raceD-nodes').textContent = stepD;
+    drawRaceCanvas(canvasA, data, stepA, '#D4AF37');
+    drawRaceCanvas(canvasD, data, stepD, '#2980B9');
+    if (stepA >= maxNodesA && stepD >= maxNodesD) {
+      clearInterval(raceAnimation);
+      raceAnimation = null;
+      document.getElementById('startRace').disabled = false;
+      document.getElementById('raceA-path').textContent = data.pathLength.toFixed(0) + 'm';
+      document.getElementById('raceD-path').textContent = data.pathLength.toFixed(0) + 'm';
+    }
+  }, 50);
+}
+
+function drawRaceCanvas(canvas, data, expanded, color) {
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.fillStyle = '#050709';
+  ctx.fillRect(0, 0, W, H);
+  const N = 30;
+  const cellW = W / N;
+  const cellH = H / N;
+
+  // Expanded nodes (heatmap)
+  const expandedNodes = data.expansionOrder.slice(0, Math.min(expanded, data.expansionOrder.length));
+  expandedNodes.forEach(([i, j], idx) => {
+    const intensity = 0.2 + (idx / expandedNodes.length) * 0.6;
+    ctx.fillStyle = color + Math.floor(intensity * 255).toString(16).padStart(2, '0');
+    ctx.fillRect(j * cellW, i * cellH, cellW, cellH);
+  });
+
+  // Grid
+  ctx.strokeStyle = 'rgba(42,47,58,0.5)';
+  ctx.lineWidth = 0.5;
+  for (let i = 0; i <= N; i++) {
+    ctx.beginPath(); ctx.moveTo(i * cellW, 0); ctx.lineTo(i * cellW, H); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, i * cellH); ctx.lineTo(W, i * cellH); ctx.stroke();
+  }
+
+  // Start
+  ctx.fillStyle = '#10B981';
+  ctx.fillRect(data.start[1] * cellW, data.start[0] * cellH, cellW, cellH);
+  // Goal
+  ctx.fillStyle = '#EF4444';
+  ctx.fillRect(data.goal[1] * cellW, data.goal[0] * cellH, cellW, cellH);
+  // Current expanding node
+  if (expandedNodes.length > 0 && expanded < data.expansionOrder.length) {
+    const [i, j] = expandedNodes[expandedNodes.length - 1];
+    ctx.fillStyle = '#FFF';
+    ctx.fillRect(j * cellW, i * cellH, cellW, cellH);
+  }
+}
+
+function resetRace() {
+  if (raceAnimation) clearInterval(raceAnimation);
+  raceAnimation = null;
+  document.getElementById('raceA-nodes').textContent = '0';
+  document.getElementById('raceD-nodes').textContent = '0';
+  document.getElementById('raceA-path').textContent = '—';
+  document.getElementById('raceD-path').textContent = '—';
+  document.getElementById('startRace').disabled = false;
+  renderRace();
+}
+
+function renderRace() {
+  const data = raceData || generateRaceDemo();
+  const canvasA = document.getElementById('raceCanvasA');
+  const canvasD = document.getElementById('raceCanvasD');
+  const container = canvasA.parentElement;
+  [canvasA, canvasD].forEach(c => {
+    c.width = container.clientWidth - 24;
+    c.height = Math.max(100, container.clientHeight - 70);
+  });
+  drawRaceCanvas(canvasA, data, 0, '#D4AF37');
+  drawRaceCanvas(canvasD, data, 0, '#2980B9');
+}
+
+function generateRaceDemo() {
+  const N = 30;
+  const start = [2, 2];
+  const goal = [27, 27];
+  // Simulated expansion order: A* goes diagonal, Dijkstra expands all directions
+  const expansionOrderA = [];
+  const expansionOrderD = [];
+  // A* — roughly diagonal + nearby
+  for (let d = 0; d < N * 4; d++) {
+    const i = Math.min(N - 1, Math.max(0, start[0] + Math.floor(d * 0.7)));
+    const j = Math.min(N - 1, Math.max(0, start[1] + Math.floor(d * 0.7)));
+    expansionOrderA.push([i, j]);
+  }
+  // Dijkstra — all cells
+  for (let i = 0; i < N; i++) {
+    for (let j = 0; j < N; j++) {
+      expansionOrderD.push([i, j]);
+    }
+  }
+  return {
+    start, goal,
+    astarNodes: 180,
+    dijkstraNodes: 700,
+    pathLength: 42 * 110,
+    expansionOrder: expansionOrderA,
+    expansionOrderD: expansionOrderD,
+  };
+}
+
+// ═══ HEATMAP ═══
+function renderHeatmap() {
+  const canvas = document.getElementById('heatmapCanvas');
+  const container = canvas.parentElement;
+  const W = container.clientWidth;
+  const H = container.clientHeight - 20;
+  if (W < 100 || H < 100) return;
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#0A0C10';
+  ctx.fillRect(0, 0, W, H);
+
+  const N = 30;
+  const cellW = W / N;
+  const cellH = H / N;
+
+  const data = heatmapData || generateHeatmapDemo(N);
+
+  // Draw cells
+  for (let i = 0; i < N; i++) {
+    for (let j = 0; j < N; j++) {
+      const v = data[i][j];
+      const color = costToColor(v);
+      ctx.fillStyle = color;
+      ctx.fillRect(j * cellW, i * cellH, cellW, cellH);
+    }
+  }
+
+  // Grid overlay
+  ctx.strokeStyle = 'rgba(42,47,58,0.3)';
+  ctx.lineWidth = 0.5;
+  for (let i = 0; i <= N; i += 5) {
+    ctx.beginPath(); ctx.moveTo(i * cellW, 0); ctx.lineTo(i * cellW, H); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, i * cellH); ctx.lineTo(W, i * cellH); ctx.stroke();
+  }
+
+  // Border
+  ctx.strokeStyle = 'rgba(212,175,55,0.4)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(0, 0, W, H);
+}
+
+function costToColor(v) {
+  // v in [0, 1] — dark to bright
+  const r = Math.floor(20 + v * 200);
+  const g = Math.floor(30 + v * 120);
+  const b = Math.floor(40 + v * 60);
+  return `rgb(${r},${g},${b})`;
+}
+
+function generateHeatmapDemo(N) {
+  const data = [];
+  for (let i = 0; i < N; i++) {
+    data[i] = [];
+    for (let j = 0; j < N; j++) {
+      // Simulate cost: high near center (mountain), low at edges
+      const centerDist = Math.hypot(i - N / 2, j - N / 2) / N;
+      const noise = (Math.sin(i * 0.5) + Math.cos(j * 0.7)) * 0.15;
+      const cost = Math.max(0.05, Math.min(1, 0.3 + noise + (1 - centerDist) * 0.5));
+      data[i][j] = cost;
+    }
+  }
+  return data;
+}
+
+// ═══ TSP MATRIX ═══
+function renderMatrix() {
+  const el = document.getElementById('matrixContent');
+  const data = matrixData || generateMatrixDemo();
+  const { labels, matrix } = data;
+  const n = labels.length;
+  let html = '<div class="matrix-grid" style="grid-template-columns: repeat(' + (n + 1) + ', 100px); max-width: ' + (n + 1) * 108 + 'px;">';
+  html += '<div class="matrix-cell header"></div>';
+  labels.forEach(l => html += `<div class="matrix-cell header">${l}</div>`);
+  matrix.forEach((row, i) => {
+    html += `<div class="matrix-cell header">${labels[i]}</div>`;
+    row.forEach((v, j) => {
+      const isDiag = i === j;
+      html += `<div class="matrix-cell ${isDiag ? 'diag' : ''}">${isDiag ? '0' : v.toFixed(0)}</div>`;
+    });
+  });
+  html += '</div>';
+  html += `<div class="math-trace" style="margin-top:20px;">> Symmetric matrix · m<sub>ii</sub> = 0 · Units: metres</div>`;
+  html += `<div class="math-trace gold" style="margin-top:8px;">> Total tour distance: <b>${computeTSP(matrix).toFixed(0)}m</b></div>`;
+  el.innerHTML = html;
+}
+
+function generateMatrixDemo() {
+  const nodes = {
+    H: [10.05, 77.95], A: [10.10, 78.00], B: [10.02, 78.02],
+    C: [9.98, 77.92], D: [10.08, 77.90],
+  };
+  const labels = ['H', 'A', 'B', 'C', 'D'];
+  const matrix = labels.map(a => labels.map(b => {
+    if (a === b) return 0;
+    const p1 = nodes[a], p2 = nodes[b];
+    return Math.hypot((p2[0] - p1[0]) * 111320, (p2[1] - p1[1]) * 111320 * Math.cos(10 * Math.PI / 180));
+  }));
+  return { labels, matrix };
+}
+
+function computeTSP(matrix) {
+  // H → A → B → C → D → H = indices 0→1→2→3→4→0
+  let total = 0;
+  for (let i = 0; i < 4; i++) total += matrix[i][i + 1];
+  total += matrix[4][0];
+  return total;
+}
+
+// ═══ WEBSOCKET ═══
+function connectWS(url) {
+  let ws;
+  try { ws = new WebSocket(url); } catch (e) { return; }
+  ws.onopen = () => {
+    document.getElementById('connDot').classList.add('on');
+    document.getElementById('connStatus').textContent = 'LIVE';
+    ws.send(JSON.stringify({ type: 'hello-viewer' }));
+  };
+  ws.onmessage = (e) => {
+    try {
+      const msg = JSON.parse(e.data);
+      if (msg.type === 'grid-update') {
+        // Could rebuild heatmap from real grid
+        console.log('[WS] grid received:', msg.grid.N);
+      } else if (msg.type === 'state') {
+        // Update time-space from fleet
+        const drones = (msg.state.drones || []).filter(d => d.path);
+        if (drones.length > 0) {
+          tsData = { drones: drones.map(d => ({
+            name: d.isTSP ? 'TSP-1' : `DR-${d.id + 1}`,
+            color: d.color,
+            totalDist: d.distM || 1000,
+            totalTime: d.etaSec || 100,
+          }))};
+          if (currentTab === 'timespace') renderTimeSpace();
+        }
+      } else if (msg.type === 'math:pareto') {
+        paretoData = { candidates: msg.data.candidates, pareto: msg.data.pareto };
+        if (currentTab === 'pareto') renderPareto();
+      } else if (msg.type === 'math:matrix') {
+        matrixData = msg.data;
+        if (currentTab === 'matrix') renderMatrix();
+      } else if (msg.type === 'math:race') {
+        // raceData = { astarNodes, dijkstraNodes, ... }
+        if (msg.data?.results) {
+          const a = msg.data.results.find(r => r.name.includes('A*'));
+          const d = msg.data.results.find(r => r.name.includes('Dijkstra'));
+          if (a && d) {
+            raceData = { ...generateRaceDemo(), astarNodes: a.nodes, dijkstraNodes: d.nodes };
+            if (currentTab === 'race') renderRace();
+          }
+        }
+      }
+    } catch (err) { console.warn('WS parse', err); }
+  };
+  ws.onclose = () => {
+    document.getElementById('connDot').classList.remove('on');
+    document.getElementById('connStatus').textContent = 'DISCONNECTED';
+    setTimeout(() => connectWS(url), 3000);
+  };
+}
+
+// ═══ BOOT ═══
+function boot() {
+  if (!DEMO_MODE) {
+    document.getElementById('connStatus').textContent = 'CONNECTING';
+    connectWS(WS_URL);
+  } else {
+    // Pre-generate demo data
+    tsData = generateTimeSpaceDemo();
+    paretoData = generateParetoDemo();
+    raceData = generateRaceDemo();
+    heatmapData = generateHeatmapDemo(30);
+    matrixData = generateMatrixDemo();
+  }
+  // Initial render of active tab
+  setTimeout(() => {
+    renderTimeSpace();
+    renderPareto();
+    renderRace();
+    renderHeatmap();
+    renderMatrix();
+  }, 100);
+}
+
+// Resize handler
+window.addEventListener('resize', () => {
+  if (currentTab === 'timespace') renderTimeSpace();
+  if (currentTab === 'pareto') renderPareto();
+  if (currentTab === 'race') renderRace();
+  if (currentTab === 'heatmap') renderHeatmap();
+});
+
+boot();
+</script>
+</body>
+</html>

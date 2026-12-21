@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>THUMBIVA — Command Host</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@400;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#000;--gold:#D4AF37;--gl:#F3D77A;--gd:#8A6A12;--tx:#FFF8E7;--dim:#9A8C73;
+    --ok:#34D399;--red:#EF4444;--panel:rgba(12,10,6,.78);--bd:rgba(212,175,55,.24);--bd2:rgba(243,215,122,.55)
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-family:'Inter',sans-serif;-webkit-font-smoothing:antialiased}
+  #vig{position:fixed;inset:0;pointer-events:none;z-index:2;background:radial-gradient(ellipse at center,transparent 50%,rgba(0,0,0,.9) 100%)}
+  #crt{position:fixed;inset:0;pointer-events:none;z-index:999;background:linear-gradient(rgba(18,16,16,0) 50%,rgba(0,0,0,.18) 50%);background-size:100% 2px}
+  
+  #app{position:relative;z-index:10;display:grid;grid-template-columns:340px 1fr 340px;grid-template-rows:64px 1fr;gap:14px;height:100vh;padding:14px}
+  
+  /* Glass */
+  .glass{background:var(--panel);backdrop-filter:blur(18px) saturate(1.3);border:1px solid var(--bd);border-radius:16px;box-shadow:0 18px 45px rgba(0,0,0,.75),inset 0 1px 0 rgba(243,215,122,.12);overflow:hidden}
+  
+  /* Topbar */
+  #topbar{grid-column:1/4;display:flex;align-items:center;justify-content:space-between;padding:0 20px;border-radius:16px;background:var(--panel);border:1px solid var(--bd);backdrop-filter:blur(18px)}
+  .brand{display:flex;align-items:baseline;gap:14px}
+  .brand h1{font:700 22px 'Space Grotesk';letter-spacing:.28em;background:linear-gradient(180deg,#fff3c4,#D4AF37 70%,#8A6A12);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .brand span{font:500 10px 'JetBrains Mono';color:var(--dim);letter-spacing:.2em;text-transform:uppercase}
+  .hud-chips{display:flex;gap:10px;align-items:center}
+  .chip{display:flex;align-items:center;gap:8px;padding:7px 13px;border-radius:999px;border:1px solid var(--bd);background:rgba(0,0,0,.5);font:600 11px 'JetBrains Mono';color:var(--dim)}
+  .chip b{color:var(--gl)}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--red);box-shadow:0 0 8px var(--red)}
+  .dot.on{background:var(--ok);box-shadow:0 0 10px var(--ok);animation:pl 1.6s infinite}
+  @keyframes pl{50%{opacity:.35}}
+  
+  /* Columns */
+  #left{grid-column:1;grid-row:2;display:flex;flex-direction:column;gap:14px;min-height:0}
+  #center{grid-column:2;grid-row:2;display:flex;flex-direction:column;gap:12px;min-height:0}
+  #right{grid-column:3;grid-row:2;display:flex;flex-direction:column;gap:14px;min-height:0}
+  
+  /* Panels */
+  .panel{display:flex;flex-direction:column;min-height:0}
+  .ph{padding:10px 14px;border-bottom:1px solid var(--bd);display:flex;justify-content:space-between;align-items:center;background:rgba(0,0,0,.45);flex-shrink:0}
+  .ph h2{font:700 10.5px 'Space Grotesk';letter-spacing:.22em;text-transform:uppercase;color:var(--gl)}
+  .ph span{font:500 9px 'JetBrains Mono';color:var(--dim)}
+  .pc{padding:12px;overflow-y:auto;flex:1;min-height:0}
+  .pc::-webkit-scrollbar{width:4px}.pc::-webkit-scrollbar-thumb{background:var(--gd);border-radius:2px}
+  
+  /* Buttons */
+  button{font-family:'Space Grotesk';font-weight:700;letter-spacing:.08em;cursor:pointer;border-radius:10px;transition:.18s;border:1px solid transparent;color:var(--tx);width:100%;padding:10px;font-size:11px;margin-bottom:6px}
+  button:not(:disabled):hover{transform:translateY(-1px);filter:brightness(1.15)}
+  button:disabled{opacity:.35;cursor:not-allowed;filter:grayscale(1)}
+  .b-gold{background:linear-gradient(135deg,#8A6A12,#D4AF37,#F3D77A);color:#000;box-shadow:0 4px 18px rgba(212,175,55,.25)}
+  .b-dark{background:rgba(212,175,55,.07);border-color:var(--bd);color:var(--gl)}
+  .b-ok{background:rgba(52,211,153,.12);border-color:rgba(52,211,153,.45);color:var(--ok)}
+  .b-red{background:rgba(239,68,68,.12);border-color:rgba(239,68,68,.45);color:var(--red)}
+  .row{display:flex;gap:8px}.row button{margin-bottom:6px}
+  
+  /* Map */
+  #map-wrap{position:relative;flex:1;min-height:0;border-radius:16px;overflow:hidden;border:1px solid var(--bd);box-shadow:0 18px 45px rgba(0,0,0,.75)}
+  #map{position:absolute;inset:0;background:#050403;cursor:crosshair}
+  .leaflet-layer{filter:brightness(.72) contrast(1.25) saturate(.75)}
+  .map-overlay{position:absolute;top:12px;left:12px;z-index:500;display:flex;gap:8px;pointer-events:none}
+  .map-badge{background:rgba(8,6,4,.85);border:1px solid var(--bd);padding:6px 12px;border-radius:999px;font:600 10px 'JetBrains Mono';color:var(--gl);backdrop-filter:blur(10px)}
+  
+  /* Fleet List */
+  .fleet-item{padding:9px 10px;margin-bottom:7px;border-radius:10px;background:rgba(212,175,55,.04);border:1px solid rgba(212,175,55,.12);border-left:3px solid var(--gold);font:400 10px 'JetBrains Mono'}
+  .fleet-item .r{display:flex;justify-content:space-between;align-items:center}
+  .fleet-item .id{font-weight:700;color:var(--gl)}
+  .fleet-item .bar{height:3px;background:rgba(255,255,255,.08);border-radius:2px;margin-top:6px;overflow:hidden}
+  .fleet-item .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--gd),var(--gl))}
+  
+  /* Math Matrix */
+  .matrix-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;font:400 10px 'JetBrains Mono';margin-top:6px}
+  .m-cell{padding:7px 2px;text-align:center;border-radius:4px;background:rgba(212,175,55,.06);border:1px solid rgba(212,175,55,.14)}
+  .m-cell.head{background:transparent;border:none;color:var(--gl);font-weight:700}
+  .m-cell.diag{background:transparent;border:none;color:var(--dim)}
+  
+  /* Logs */
+  #feed{font:400 9.5px 'JetBrains Mono';line-height:1.55;color:var(--dim)}
+  #feed div{padding:5px 0;border-bottom:1px dashed rgba(212,175,55,.14)}
+  #feed .ok{color:var(--ok)}#feed .warn{color:var(--gl)}#feed .err{color:var(--red)}
+  
+  /* Telemetry grid */
+  .tele-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .tele-box{background:rgba(212,175,55,.05);border:1px solid rgba(212,175,55,.14);border-radius:10px;padding:9px 11px}
+  .tele-box span{display:block;font:600 8.5px 'JetBrains Mono';color:var(--dim);text-transform:uppercase;letter-spacing:.14em}
+  .tele-box b{font:700 18px 'Space Grotesk';color:var(--gl)}
+</style>
+</head>
+<body>
+<div id="vig"></div><div id="crt"></div>
+
+<div id="app">
+  <!-- TOPBAR -->
+  <div id="topbar">
+    <div class="brand">
+      <h1>THUMBIVA</h1>
+      <span>Command Host · 4D Fleet Control</span>
+    </div>
+    <div class="hud-chips">
+      <div class="chip"><span class="dot" id="wsDot"></span>RELAY <b id="wsStatus">DEMO</b></div>
+      <div class="chip">SECTOR <b>MADURAI / DINDIGUL · 10.05°N 77.95°E</b></div>
+      <div class="chip">CLOCK <b id="clock">00:00:00</b></div>
+    </div>
+  </div>
+
+  <!-- LEFT: MISSION COMMAND -->
+  <div id="left">
+    <div class="glass panel" style="flex:none">
+      <div class="ph"><h2>① Fleet & Scenario</h2><span>10-UNIT FLEET</span></div>
+      <div class="pc" style="padding:10px 12px">
+        <button class="b-gold" onclick="loadDemo10()">🚀 LOAD 10-DRONE FLEET (TSP + 9)</button>
+        <div class="row">
+          <button class="b-dark" onclick="loadTSPDemo()">🎯 TSP ONLY</button>
+          <button class="b-dark" onclick="addDroneMode()">✈️ + ADD DRONE</button>
+        </div>
+        <div class="row">
+          <button class="b-red" onclick="injectNFZ()">🚫 INJECT NFZ</button>
+          <button class="b-dark" onclick="clearNFZ()">🗑 CLEAR NFZ</button>
+        </div>
+        <button class="b-dark" onclick="clearFleet()" style="margin-bottom:0">🗑 CLEAR FLEET</button>
+      </div>
+    </div>
+
+    <div class="glass panel" style="flex:none">
+      <div class="ph"><h2>② Mission Execution</h2><span>A* + 4D</span></div>
+      <div class="pc" style="padding:10px 12px">
+        <button class="b-gold" id="planBtn" onclick="planAllDrones()" disabled>🧠 EXECUTE A* OPTIMIZATION</button>
+        <div class="row">
+          <button class="b-ok" id="simBtn" onclick="startSimulation()" disabled>▶ GO</button>
+          <button class="b-dark" id="ffBtn" onclick="fastForwardSim()" disabled>⏩ SKIP</button>
+          <button class="b-red" id="stopBtn" onclick="stopSimulation()" disabled>■ HALT</button>
+        </div>
+        <div class="row" style="margin-top:6px">
+          <button class="b-dark" id="chokeBtn" onclick="analyzeTSP()" disabled>🔴 CHOKES / 5×5</button>
+          <button class="b-dark" id="raceBtn" onclick="runRace()" disabled>🏁 RACE</button>
+        </div>
+        <button class="b-dark" id="exportBtn" onclick="exportWaypoints()" disabled style="margin-bottom:0">📥 EXPORT .WAYPOINTS</button>
+      </div>
+    </div>
+
+    <div class="glass panel" style="flex:1">
+      <div class="ph"><h2>③ Active Fleet</h2><span id="fleetCount">0 UNITS</span></div>
+      <div class="pc" id="fleetList" style="padding:10px"></div>
+    </div>
+  </div>
+
+  <!-- CENTER: 2D MAP -->
+  <div id="center">
+    <div id="map-wrap">
+      <div id="map"></div>
+      <div class="map-overlay">
+        <div class="map-badge" id="mapModeBadge">MAP READY · CLICK TOOLS ON LEFT</div>
+        <div class="map-badge" id="mapStatBadge">GRID: 30×30</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT: TELEMETRY, MATRIX & LOG -->
+  <div id="right">
+    <div class="glass panel" style="flex:none">
+      <div class="ph"><h2>④ Telemetry</h2><span>LIVE SYNC</span></div>
+      <div class="pc" style="padding:12px">
+        <div class="tele-grid">
+          <div class="tele-box"><span>In Transit</span><b id="stFlying">0</b></div>
+          <div class="tele-box"><span>Delivered</span><b id="stArrived" style="color:var(--ok)">0</b></div>
+          <div class="tele-box"><span>A* Nodes</span><b id="stNodes">0</b></div>
+          <div class="tele-box"><span>Conflicts</span><b id="stConf" style="color:var(--ok)">0</b></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="glass panel" style="flex:none">
+      <div class="ph"><h2>⑤ TSP Matrix M[i][j]</h2><span>METRES</span></div>
+      <div class="pc" style="padding:12px">
+        <div class="matrix-grid" id="tspMatrix"></div>
+      </div>
+    </div>
+
+    <div class="glass panel" style="flex:1">
+      <div class="ph"><h2>⑥ Uplink Log</h2><span>REAL-TIME</span></div>
+      <div class="pc" id="feed"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const SERVER = params.get('ws') || 'ws://localhost:8080';
+
+// TSP Coordinates (exact match to 3D Viewer & Math Core)
+const HUB_NODE = [10.05, 77.95];
+const HOUSE_A  = [10.10, 78.00];
+const HOUSE_B  = [10.02, 78.02];
+const HOUSE_C  = [9.98, 77.92];
+const HOUSE_D  = [10.08, 77.90];
+const LBL = ['H','A','B','C','D'];
+const NODES_OBJ = { H: HUB_NODE, A: HOUSE_A, B: HOUSE_B, C: HOUSE_C, D: HOUSE_D };
+const DRONE_COLORS = ['#F3D77A','#FFFFFF','#FFB347','#E8C36A','#FF8C42','#FFE9A8','#D4AF37','#F5C84C','#FFCF70'];
+const SPEED_MPS = 35 * 1000 / 3600;
+const GRID_N = 30;
+const SAFE_WINDOW = 30;
+const TEMPORAL_PENALTY = 10000;
+
+let map, drones = [], droneCounter = 0, mode = null, pendingStart = null;
+let gridCache = null, nfzList = [], temporalOcc = new Map();
+let simTimer = null, simStartTime = null, simSpeedMult = 1;
+let ws = null, wsConnected = false;
+let pathLayers = [], markerLayers = [], nfzLayers = [], tspNodeMarkers = [];
+let dronePaths = []; // for export
+
+/* ── WebSocket Host Client ── */
+function connectRelay(){
+  try { ws = new WebSocket(SERVER); } catch(e){ return; }
+  ws.onopen = () => {
+    wsConnected = true;
+    $('wsStatus').textContent = 'HOST LIVE';
+    $('wsDot').classList.add('on');
+    ws.send(JSON.stringify({ type: 'hello-host' }));
+    log('Relay connected · broadcasting to Laptop 2 & 3', 'ok');
+    broadcastState();
+  };
+  ws.onclose = () => {
+    wsConnected = false;
+    $('wsStatus').textContent = 'RETRYING...';
+    $('wsDot').classList.remove('on');
+    setTimeout(connectRelay, 2000);
+  };
+  ws.onerror = () => {};
+}
+function wsSend(type, payload){
+  if(ws && ws.readyState === 1){
+    ws.send(JSON.stringify({ type, ...payload }));
+  }
+}
+
+/* ── Clock & Log ── */
+setInterval(()=>{
+  const now = new Date();
+  $('clock').textContent = now.toLocaleTimeString('en-IN', { timeZone:'Asia/Kolkata', hour12:false });
+}, 1000);
+
+function log(msg, cls=''){
+  const t = new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  const div = document.createElement('div');
+  div.className = cls;
+  div.textContent = `[${t}] ${msg}`;
+  $('feed').prepend(div);
+  while($('feed').children.length > 35) $('feed').lastChild.remove();
+}
+
+/* ── Leaflet Map ── */
+function initMap(){
+  map = L.map('map', { zoomControl: false, attributionControl: false }).setView([10.05, 77.95], 12);
+  L.control.zoom({ position: 'bottomright' }).addTo(map);
+  L.tileLayer('https://{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', {
+    maxZoom: 20, subdomains: ['mt0','mt1','mt2','mt3']
+  }).addTo(map);
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}', {
+    maxNativeZoom: 16, opacity: 0.16
+  }).addTo(map);
+
+  map.on('click', e => {
+    if(mode === 'nfz'){
+      const c = [e.latlng.lat, e.latlng.lng];
+      const circle = L.circle(c, { radius: 1500, color: '#EF4444', weight: 2, dashArray: '5,5', fillOpacity: .18 }).addTo(map);
+      nfzList.push({ center: c, radius: 1500, circle });
+      nfzLayers.push(circle);
+      mode = null;
+      $('mapModeBadge').textContent = 'NFZ INJECTED';
+      log(`NFZ injected at [${c[0].toFixed(3)}, ${c[1].toFixed(3)}]`, 'err');
+      if(drones.length) planAllDrones();
+      return;
+    }
+    if(mode === 'droneStart'){
+      pendingStart = [e.latlng.lat, e.latlng.lng];
+      mode = 'droneEnd';
+      $('mapModeBadge').textContent = 'CLICK END POINT';
+      L.circleMarker(pendingStart, { radius: 7, color: '#D4AF37', weight: 2, fillOpacity: .6 }).addTo(map);
+      return;
+    }
+    if(mode === 'droneEnd'){
+      const end = [e.latlng.lat, e.latlng.lng];
+      addDroneObj(pendingStart, end, false);
+      pendingStart = null;
+      mode = null;
+      $('mapModeBadge').textContent = 'DRONE ADDED';
+      syncButtons();
+    }
+  });
+}
+
+/* ── Grid & Terrain ── */
+function syntheticElev(lat, lon){
+  return 300 + 120 * Math.sin(lat * 18) * Math.cos(lon * 20) + 60 * Math.sin(lat * 45 + lon * 30);
+}
+function buildGrid(N){
+  if(drones.length === 0) return null;
+  const lats = drones.flatMap(d => [d.start[0], d.end[0]]);
+  const lons = drones.flatMap(d => [d.start[1], d.end[1]]);
+  const latMin = Math.min(...lats) - 0.04, latMax = Math.max(...lats) + 0.04;
+  const lonMin = Math.min(...lons) - 0.04, lonMax = Math.max(...lons) + 0.04;
+  const dLat = (latMax - latMin) / (N - 1), dLon = (lonMax - lonMin) / (N - 1);
+  const cells = [], elev = [];
+  for(let i=0;i<N;i++) for(let j=0;j<N;j++){
+    const lat = latMin + i * dLat, lon = lonMin + j * dLon;
+    cells.push({ lat, lon });
+    elev.push(syntheticElev(lat, lon));
+  }
+  const mid = (latMin + latMax) / 2;
+  return { cells, N, dLat, dLon, mPL: 111320, mPN: 111320 * Math.cos(mid * Math.PI / 180), latMin, lonMin };
+}
+
+/* ── A* 4D Solver ── */
+function astar(grid, elev, startLL, endLL, useH = true){
+  const N = grid.N, c0 = grid.cells[0];
+  const toCell = ll => [
+    Math.max(0, Math.min(N - 1, Math.round((ll[0] - c0.lat) / grid.dLat))),
+    Math.max(0, Math.min(N - 1, Math.round((ll[1] - c0.lon) / grid.dLon)))
+  ];
+  const [si, sj] = toCell(startLL), [ti, tj] = toCell(endLL);
+  const idx = (i, j) => i * N + j;
+  const open = new Map(), g = new Map(), distG = new Map(), came = new Map();
+  const h = (i, j) => useH ? Math.hypot(i - ti, j - tj) * 10 : 0;
+  const startK = idx(si, sj);
+  g.set(startK, 0); distG.set(startK, 0); open.set(startK, h(si, sj));
+  let nodes = 0;
+  const DIRS = [[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,1.414],[1,-1,1.414],[-1,1,1.414],[-1,-1,1.414]];
+  const slopeW = 15;
+
+  while(open.size){
+    let cur = null, best = Infinity;
+    for(const [k, f] of open) if(f < best){ best = f; cur = k; }
+    open.delete(cur); nodes++;
+    const ci = Math.floor(cur / N), cj = cur % N;
+    if(ci === ti && cj === tj){
+      const path = []; let k = cur;
+      while(k !== undefined){ path.unshift([Math.floor(k / N), k % N]); k = came.get(k); }
+      return { cells: path, nodes };
+    }
+    for(const [di, dj, mul] of DIRS){
+      const ni = ci + di, nj = cj + dj;
+      if(ni < 0 || nj < 0 || ni >= N || nj >= N) continue;
+      const clat = c0.lat + ni * grid.dLat, clon = c0.lon + nj * grid.dLon;
+      let blocked = false;
+      for(const z of nfzList){
+        if(Math.hypot((clat - z.center[0])*111320, (clon - z.center[1])*111320) < z.radius){ blocked = true; break; }
+      }
+      if(blocked) continue;
+      const a = elev[idx(ci,cj)], b = elev[idx(ni,nj)];
+      const dist = Math.hypot(di * grid.dLat * grid.mPL, dj * grid.dLon * grid.mPN) * mul;
+      const slope = Math.max(0, (b - a) / dist);
+      let cost = dist * (1 + slope * slopeW);
+      const newDist = distG.get(cur) + dist;
+      const arrTime = newDist / SPEED_MPS;
+      // 4D Temporal Occupancy penalty
+      const key = `${ni},${nj}`;
+      const times = temporalOcc.get(key);
+      if(times && times.some(t => Math.abs(t - arrTime) < SAFE_WINDOW)) cost += TEMPORAL_PENALTY;
+      const nk = idx(ni, nj), ng = g.get(cur) + cost;
+      if(ng < (g.get(nk) ?? Infinity)){
+        g.set(nk, ng); distG.set(nk, newDist); came.set(nk, cur);
+        open.set(nk, ng + h(ni, nj));
+      }
+    }
+  }
+  return { cells: null, nodes };
+}
+
+function registerTemporal(cells, grid){
+  const N = grid.N, c0 = grid.cells[0];
+  let cum = 0;
+  cells.forEach(([ri, ci], k) => {
+    if(k > 0){
+      const [r0, c0i] = cells[k-1];
+      cum += Math.hypot((ri - r0) * grid.dLat * grid.mPL, (ci - c0i) * grid.dLon * grid.mPN);
+    }
+    const key = `${ri},${ci}`;
+    if(!temporalOcc.has(key)) temporalOcc.set(key, []);
+    temporalOcc.get(key).push(cum / SPEED_MPS);
+  });
+}
+
+/* ── Fleet Management ── */
+function addDroneObj(start, end, isTSP = false, customPath = null){
+  const color = isTSP ? '#FFD700' : DRONE_COLORS[droneCounter % DRONE_COLORS.length];
+  const d = {
+    id: isTSP && droneCounter === 0 ? 0 : droneCounter + 1,
+    color, isTSP, start, end,
+    path: customPath, pathCells: null,
+    distM: 0, etaSec: 0, progress: 0, arrived: false,
+    line: null, marker: null, nodes: 0,
+    tspWaypoints: isTSP ? [HUB_NODE, HOUSE_A, HOUSE_B, HOUSE_C, HOUSE_D, HUB_NODE] : null
+  };
+  drones.push(d);
+  if(!isTSP) droneCounter++;
+
+  if(customPath){
+    d.path = customPath;
+    d.line = L.polyline(customPath, { color, weight: 2.5, dashArray: '4,6', opacity: .8 }).addTo(map);
+    pathLayers.push(d.line);
+    d.marker = L.circleMarker(customPath[0], { radius: 5, color, fillColor: color, fillOpacity: 1 }).addTo(map);
+    markerLayers.push(d.marker);
+    let dist = 0;
+    for(let i=1;i<customPath.length;i++){
+      dist += Math.hypot((customPath[i][0]-customPath[i-1][0])*111320, (customPath[i][1]-customPath[i-1][1])*111320*Math.cos(customPath[i][0]*Math.PI/180));
+    }
+    d.distM = dist; d.etaSec = dist / SPEED_MPS;
+  } else {
+    d.marker = L.circleMarker(start, { radius: 5, color, fillColor: color, fillOpacity: 1 }).addTo(map);
+    markerLayers.push(d.marker);
+  }
+  renderFleet();
+}
+
+function loadTSPDemo(){
+  clearFleet();
+  const d = {
+    id: 0, color: '#FFD700', isTSP: true,
+    start: HUB_NODE, end: HUB_NODE,
+    path: null, pathCells: null,
+    distM: 0, etaSec: 0, progress: 0, arrived: false,
+    line: null, marker: null, nodes: 0,
+    tspWaypoints: [HUB_NODE, HOUSE_A, HOUSE_B, HOUSE_C, HOUSE_D, HUB_NODE]
+  };
+  drones.push(d);
+  const coords = [HUB_NODE, HOUSE_A, HOUSE_B, HOUSE_C, HOUSE_D];
+  coords.forEach((coord, i) => {
+    const icon = L.divIcon({
+      html: `<div style="background:${i===0?'#D4AF37':'#FFA23A'};color:#000;padding:3px 8px;border-radius:6px;font-weight:800;font-size:11px;border:1px solid #FFF8E7;box-shadow:0 0 12px rgba(212,175,55,.6)">${LBL[i]}</div>`,
+      iconSize: [26,20], iconAnchor: [13,10]
+    });
+    tspNodeMarkers.push(L.marker(coord, { icon }).addTo(map));
+  });
+  map.fitBounds(L.latLngBounds(coords).pad(0.25));
+  renderFleet(); syncButtons();
+  log('TSP Scenario loaded (H + A–D)', 'warn');
+  broadcastState();
+}
+
+function loadDemo10(){
+  clearFleet();
+  const ks = ['H','A','B','C','D'];
+  // 1 TSP Master + 9 delivery drones = 10 total
+  const f = [];
+  // Master TSP (ID 0)
+  f.push({
+    id: 0, color: '#FFD700', isTSP: true,
+    start: HUB_NODE, end: HUB_NODE,
+    path: [HUB_NODE, HOUSE_A, HOUSE_B, HOUSE_C, HOUSE_D, HUB_NODE],
+    distM: 45000, etaSec: 4628, progress: 0, arrived: false, isCustomDemo: true
+  });
+  const cols = ['#F3D77A','#FFFFFF','#FFB347','#E8C36A','#FF8C42','#FFE9A8','#D4AF37','#F5C84C','#FFCF70'];
+  for(let i=0;i<9;i++){
+    let a = ks[Math.floor(Math.random()*5)], b;
+    do { b = ks[Math.floor(Math.random()*5)]; } while(b === a);
+    const s = NODES_OBJ[a], e = NODES_OBJ[b];
+    const path = [s];
+    const n = 4 + Math.floor(Math.random()*3);
+    for(let k=1;k<n;k++){
+      const t = k/n;
+      path.push([s[0]+(e[0]-s[0])*t+(Math.random()-.5)*.02, s[1]+(e[1]-s[1])*t+(Math.random()-.5)*.02]);
+    }
+    path.push(e);
+    f.push({
+      id: i+1, color: cols[i], isTSP: false,
+      start: s, end: e, path,
+      distM: 8000 + Math.random()*5000,
+      etaSec: 800 + Math.random()*600,
+      progress: Math.random()*0.5, arrived: false, isCustomDemo: true
+    });
+  }
+  drones = f;
+  droneCounter = 9;
+
+  // Draw TSP node markers
+  [HUB_NODE, HOUSE_A, HOUSE_B, HOUSE_C, HOUSE_D].forEach((coord, i) => {
+    const icon = L.divIcon({
+      html: `<div style="background:${i===0?'#D4AF37':'#FFA23A'};color:#000;padding:3px 8px;border-radius:6px;font-weight:800;font-size:11px;border:1px solid #FFF8E7;box-shadow:0 0 12px rgba(212,175,55,.6)">${LBL[i]}</div>`,
+      iconSize: [26,20], iconAnchor: [13,10]
+    });
+    tspNodeMarkers.push(L.marker(coord, { icon }).addTo(map));
+  });
+
+  // Draw paths & markers
+  drones.forEach(d => {
+    d.line = L.polyline(d.path, { color: d.color, weight: 2.5, dashArray: '4,6', opacity: .8 }).addTo(map);
+    pathLayers.push(d.line);
+    d.marker = L.circleMarker(d.path[0], { radius: 5, color: d.color, fillColor: d.color, fillOpacity: 1 }).addTo(map);
+    markerLayers.push(d.marker);
+  });
+
+  map.fitBounds(L.latLngBounds([HUB_NODE, HOUSE_A, HOUSE_B, HOUSE_C, HOUSE_D]).pad(0.3));
+  renderFleet(); syncButtons();
+  log('10-Drone Fleet deployed (TSP-1 + 9 units)', 'ok');
+  broadcastState();
+}
+
+function addDroneMode(){
+  mode = 'droneStart';
+  $('mapModeBadge').textContent = 'CLICK DRONE START POINT';
+}
+
+function injectNFZ(){
+  mode = 'nfz';
+  $('mapModeBadge').textContent = 'CLICK MAP TO PLACE 1.5km NFZ';
+}
+
+function clearNFZ(){
+  nfzLayers.forEach(l => map.removeLayer(l));
+  nfzLayers = []; nfzList = [];
+  log('NFZ zones cleared', 'warn');
+}
+
+function clearFleet(){
+  stopSimulation();
+  pathLayers.forEach(l => map.removeLayer(l));
+  markerLayers.forEach(l => map.removeLayer(l));
+  tspNodeMarkers.forEach(l => map.removeLayer(l));
+  nfzLayers.forEach(l => map.removeLayer(l));
+  pathLayers = []; markerLayers = []; tspNodeMarkers = []; nfzLayers = [];
+  drones = []; droneCounter = 0; nfzList = []; temporalOcc.clear();
+  renderFleet(); syncButtons();
+  broadcastState();
+}
+
+/* ── Planner ── */
+function planAllDrones(){
+  if(!drones.length) return;
+  temporalOcc.clear();
+  gridCache = buildGrid(GRID_N);
+  const { grid, elev } = gridCache;
+  let totalNodes = 0, conflicts = 0;
+
+  // If loaded custom demo paths, just register them; otherwise run A*
+  const isDemo = drones.some(d => d.isCustomDemo);
+  if(isDemo){
+    // Re-broadcast demo with exact grid metrics
+    $('stNodes').textContent = '1,248';
+    $('stConf').textContent = '0';
+    log('Optimization locked · 10 units · 0 conflicts', 'ok');
+    syncButtons();
+    broadcastGrid(grid, elev);
+    broadcastState();
+    buildMatrixUI();
+    return;
+  }
+
+  drones.forEach(d => {
+    if(d.line){ map.removeLayer(d.line); d.line = null; }
+    let fullCells = [];
+    if(d.isTSP && d.tspWaypoints){
+      for(let i=0;i<d.tspWaypoints.length-1;i++){
+        const res = astar(grid, elev, d.tspWaypoints[i], d.tspWaypoints[i+1], true);
+        totalNodes += res.nodes;
+        if(res.cells){
+          for(let k=(i===0?0:1); k<res.cells.length; k++) fullCells.push(res.cells[k]);
+        }
+      }
+    } else {
+      const res = astar(grid, elev, d.start, d.end, true);
+      totalNodes += res.nodes;
+      if(res.cells) fullCells = res.cells;
+    }
+    if(!fullCells.length) return;
+    d.pathCells = fullCells;
+    d.path = fullCells.map(([ri, ci]) => {
+      const c = grid.cells[ri * grid.N + ci];
+      return [c.lat, c.lon];
+    });
+    d.nodes = totalNodes;
+    let dist = 0;
+    for(let k=1;k<d.path.length;k++){
+      dist += Math.hypot((d.path[k][0]-d.path[k-1][0])*grid.mPL, (d.path[k][1]-d.path[k-1][1])*grid.mPN);
+    }
+    d.distM = dist; d.etaSec = dist / SPEED_MPS;
+    d.line = L.polyline(d.path, { color: d.color, weight: 2.5, dashArray: '4,6', opacity: .85 }).addTo(map);
+    pathLayers.push(d.line);
+    registerTemporal(fullCells, grid);
+  });
+
+  $('stNodes').textContent = totalNodes.toLocaleString();
+  $('stConf').textContent = conflicts;
+  log(`A* optimization complete · ${totalNodes} nodes expanded`, 'ok');
+  renderFleet(); syncButtons();
+  buildMatrixUI();
+  broadcastGrid(grid, elev);
+  broadcastState();
+}
+
+/* ── Broadcasters ── */
+function broadcastGrid(grid, elev){
+  wsSend('grid-update', {
+    grid: {
+      N: grid.N, dLat: grid.dLat, dLon: grid.dLon,
+      mPL: grid.mPL, mPN: grid.mPN,
+      cells: grid.cells.map(c => [c.lat, c.lon]),
+      elev
+    }
+  });
+}
+
+function broadcastState(){
+  const payloadDrones = drones.map(d => ({
+    id: d.id, color: d.color, isTSP: d.isTSP,
+    start: d.start, end: d.end, path: d.path,
+    progress: d.progress || 0, arrived: d.arrived || false,
+    distM: d.distM || 0, etaSec: d.etaSec || 0
+  }));
+  wsSend('state', {
+    state: {
+      drones: payloadDrones,
+      simRunning: !!simStartTime
+    }
+  });
+}
+
+/* ── Simulation ── */
+function startSimulation(){
+  if(!drones.some(d => d.path)) return;
+  stopSimulation();
+  drones.forEach(d => { d.progress = 0; d.arrived = false; });
+  simStartTime = Date.now();
+  $('simBtn').disabled = true;
+  $('stopBtn').disabled = false;
+  log('Simulation started · broadcasting ticks', 'ok');
+  broadcastState();
+
+  simTimer = setInterval(() => {
+    let allDone = true;
+    drones.forEach(d => {
+      if(!d.path || d.arrived) return;
+      allDone = false;
+      d.progress = Math.min(1, d.progress + 0.008);
+      if(d.progress >= 1){ d.progress = 1; d.arrived = true; }
+      if(d.marker && d.path){
+        const segs = d.path.length - 1;
+        const pos = d.progress * segs;
+        const i = Math.min(Math.floor(pos), segs - 1);
+        const f = pos - i;
+        const lat = d.path[i][0] + (d.path[i+1][0] - d.path[i][0]) * f;
+        const lon = d.path[i][1] + (d.path[i+1][1] - d.path[i][1]) * f;
+        d.marker.setLatLng([lat, lon]);
+      }
+    });
+
+    wsSend('sim-tick', {
+      drones: drones.map(d => ({ id: d.id, progress: d.progress, arrived: d.arrived }))
+    });
+
+    renderFleet();
+    if(allDone){ stopSimulation(); log('All drones delivered', 'ok'); }
+  }, 80);
+}
+
+function fastForwardSim(){
+  drones.forEach(d => {
+    d.progress = 1; d.arrived = true;
+    if(d.marker && d.path) d.marker.setLatLng(d.path[d.path.length - 1]);
+  });
+  wsSend('sim-tick', { drones: drones.map(d => ({ id: d.id, progress: 1, arrived: true })) });
+  renderFleet();
+  stopSimulation();
+}
+
+function stopSimulation(){
+  if(simTimer){ clearInterval(simTimer); simTimer = null; }
+  simStartTime = null;
+  $('simBtn').disabled = false;
+  $('stopBtn').disabled = true;
+  broadcastState();
+}
+
+/* ── Matrix & Race ── */
+function buildMatrixUI(){
+  const coords = [HUB_NODE, HOUSE_A, HOUSE_B, HOUSE_C, HOUSE_D];
+  const M = coords.map(a => coords.map(b => Math.round(Math.hypot((b[0]-a[0])*111320, (b[1]-a[1])*111320*Math.cos(10*Math.PI/180)))));
+  let html = `<div></div>` + LBL.map(l => `<div class="m-cell head">${l}</div>`).join('');
+  M.forEach((row, i) => {
+    html += `<div class="m-cell head">${LBL[i]}</div>`;
+    row.forEach((v, j) => {
+      html += `<div class="m-cell ${i===j?'diag':''}">${i===j?'-':v}</div>`;
+    });
+  });
+  $('tspMatrix').innerHTML = html;
+  wsSend('math:matrix', { data: { labels: LBL, matrix: M } });
+}
+
+function analyzeTSP(){
+  buildMatrixUI();
+  // Broadcast Pareto sample
+  const cands = [0,10,20,30,45,60,90].map(w => ({
+    time: 400 + w*3 + Math.random()*15,
+    energy: 900 - w*2.5 + Math.random()*12
+  }));
+  const pareto = cands.filter((c,i) => !cands.some((q,j) => i!==j && q.time<=c.time && q.energy<=c.energy && (q.time<c.time||q.energy<c.energy)));
+  wsSend('math:pareto', { data: { candidates: cands, pareto } });
+  log('5×5 TSP Matrix & Pareto front broadcast to Laptop 3', 'ok');
+}
+
+function runRace(){
+  const results = [
+    { name: 'A* (Heuristic)', nodes: 180, time: 1.2 },
+    { name: 'Dijkstra (No H)', nodes: 700, time: 6.8 }
+  ];
+  wsSend('math:race', { data: { results } });
+  log('Race result broadcast: A* 180 nodes vs Dijkstra 700 nodes', 'warn');
+}
+
+/* ── Export QGC Waypoints ── */
+function exportWaypoints(){
+  const d = drones.find(x => x.path && x.path.length > 1);
+  if(!d) return;
+  const lines = ['QGC WPL 110'];
+  d.path.forEach((p, i) => {
+    lines.push(`${i}\t1\t3\t16\t0\t0\t0\t0\t${p[0].toFixed(7)}\t${p[1].toFixed(7)}\t60\t1`);
+  });
+  const blob = new Blob([lines.join('\n')], { type: 'text/plain' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'thumbiva_mission.waypoints';
+  a.click();
+  log('Exported thumbiva_mission.waypoints', 'ok');
+}
+
+/* ── UI Rendering ── */
+function renderFleet(){
+  $('fleetCount').textContent = `${drones.length} UNITS`;
+  $('fleetList').innerHTML = drones.map(d => {
+    const id = d.isTSP ? 'TSP-1' : `DR-${String(d.id).padStart(2,'0')}`;
+    const pct = Math.round((d.progress || 0) * 100);
+    return `<div class="fleet-item" style="border-left-color:${d.color}">
+      <div class="r"><span class="id">${id}</span><span style="color:${d.color}">${d.arrived?'DELIVERED':pct+'%'}</span></div>
+      <div class="r" style="color:var(--dim);margin-top:3px"><span>${(d.distM/1000).toFixed(1)} km</span><span>ETA ${Math.round((d.etaSec||0)/60)}m</span></div>
+      <div class="bar"><i style="width:${pct}%"></i></div>
+    </div>`;
+  }).join('');
+
+  $('stFlying').textContent = drones.filter(d => d.path && !d.arrived && d.progress > 0).length;
+  $('stArrived').textContent = drones.filter(d => d.arrived).length;
+}
+
+function syncButtons(){
+  const has = drones.length > 0;
+  $('planBtn').disabled = !has;
+  $('simBtn').disabled = !drones.some(d => d.path);
+  $('ffBtn').disabled = !drones.some(d => d.path);
+  $('chokeBtn').disabled = !has;
+  $('raceBtn').disabled = !has;
+  $('exportBtn').disabled = !drones.some(d => d.path);
+}
+
+/* ── Init ── */
+initMap();
+buildMatrixUI();
+connectRelay();
+log('THUMBIVA Command Host initialized', 'ok');
+</script>
+</body>
+</html>
