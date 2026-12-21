@@ -46,9 +46,3 @@ Technology Stack
 • Simulation & Visualization: JavaScript (ES6+), HTML5/CSS3, Three.js (r128), Leaflet (1.9.4), TensorFlow.js (COCO-SSD)
 • Backend & Telemetry: Node.js, WebSockets, Python (pymavlink)
 • Geospatial & Environmental Data: NASA SRTM 90m DEM (OpenTopoData), Open-Meteo API, OpenStreetMap (Overpass API)
-• Flight Hardware Integration: F450 Frame, ArduPilot 4.5.x, NEO-M8N GPS/Compass, BMP280, ESP32-WROOM-32U, ESP32-CAM (OV2640)
-
-Repository Structure
-
-Show Code
-Download diagram SVG
